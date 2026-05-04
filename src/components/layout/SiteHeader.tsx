@@ -9,12 +9,19 @@ export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
   return (
     <header className="sticky top-0 z-40 h-16 border-b border-neutral-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-6">
-        <Link
-          href={ROUTES.home}
-          className="text-base font-semibold tracking-tight text-neutral-900"
-        >
-          {SITE.name}
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href={ROUTES.home}
+            className="text-base font-semibold tracking-tight text-neutral-900"
+          >
+            {SITE.name}
+          </Link>
+          {variant === "tool" && (
+            <span className="inline-flex h-5 items-center rounded bg-neutral-100 px-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-600">
+              Tool
+            </span>
+          )}
+        </div>
         <nav aria-label="Primary" className="flex items-center gap-2">
           {variant === "marketing" ? (
             <Link

@@ -36,6 +36,24 @@
 - No backend, auth, or database
 
 ### Phase 1B — Preview engine ✅
+
+### Phase 1C — Polish ✅
+**Goals:** turn the working MVP into a more professional product experience without adding new features.
+**Deliverables:**
+- Visual hierarchy on `/app`: elevated control band wrapping URL input + toolbar; dotted-canvas workspace; `Tool` pill in the header
+- URL input affordance: clear (×) button, example chip, action-oriented validation copy, pre-normalization (trim, strip control chars, auto-prepend `https://` for bare hostnames)
+- Device toolbar: chips show dimensions inline, `N of M active` counter, category dividers, Reset button
+- Device frame: redesigned title bar with SVG icons (reload, external), always-visible "Open in new tab", scale shown as a pill, dashed border on scaled frames, three-bar skeleton loader, alert-icon error block
+- Landing SEO + structure: How it works, Use cases, FAQ sections; JSON-LD WebApplication; `metadataBase`; expanded keywords
+- New `docs/QA_CHECKLIST.md` for manual smoke testing
+- New `src/components/ui/Icon.tsx` inline-SVG registry (no new dependencies)
+- Auto-prepend `https://` is a small behavior change from 1B; documented and verified
+
+**Acceptance criteria:**
+- `npm run lint` and `npm run build` both pass clean
+- Every item in `docs/QA_CHECKLIST.md` is tickable (or has a documented deferral)
+- No new dependencies in `package.json`
+- Phase 1B behavior is preserved: device list, validation rules (plus new auto-prepend), iframe sandbox, scale formula, state machine, sync-scroll-not-implemented all unchanged
 **Goals:** ship the core multi-device preview experience.
 **Deliverables:**
 - URL input with validation (public `http(s)`, reject localhost / private ranges)

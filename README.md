@@ -19,7 +19,7 @@ Paste a public URL, see it rendered simultaneously inside a set of device-sized 
 - shadcn/ui-compatible structure (no UI components installed yet)
 
 ## Status
-**Phase 1B — Preview engine implemented.** Marketing landing, tool shell, URL input with public-only validation, device toolbar, and a multi-iframe preview workspace with per-frame viewport scaling, loading/error/timeout states, and per-frame reload are in place. See `docs/ROADMAP.md` for the phase plan and `docs/ARCHITECTURE.md` for technical details.
+**Phase 1C — Polish complete.** Builds on the Phase 1B preview engine with UX polish (elevated control band, inline-SVG icon registry, redesigned device-frame title bar with always-visible Open-in-new-tab, scale pill + dashed border on scaled frames, three-bar skeleton loader), URL input affordance (clear button, example chip, auto-prepend `https://` for bare hostnames, action-oriented validation copy), device toolbar usability (counter, dimensions on chips, Reset), and a richer landing page (How it works, Use cases, FAQ) with `WebApplication` JSON-LD. See `docs/ROADMAP.md` for the phase plan, `docs/ARCHITECTURE.md` for technical details, and `docs/QA_CHECKLIST.md` for the manual smoke test.
 
 ## Development
 
@@ -34,25 +34,34 @@ npm run build
 ```
 src/
   app/
-    layout.tsx           # root layout + SEO metadata
-    page.tsx             # marketing landing (/)
+    layout.tsx           # root layout + SEO metadata + metadataBase
+    page.tsx             # marketing landing (/) + WebApplication JSON-LD
     app/page.tsx         # tool route wrapper (/app)
     globals.css
   components/
     layout/SiteHeader.tsx
-    marketing/HeroSection.tsx
+    marketing/
+      HeroSection.tsx
+      HowItWorksSection.tsx
+      UseCasesSection.tsx
+      FaqSection.tsx
     tool/
       ToolShell.tsx          # client island with state
       UrlInput.tsx
       DeviceToolbar.tsx
       PreviewWorkspace.tsx
       DeviceFrame.tsx        # title bar + scaled iframe
+    ui/Icon.tsx              # inline-SVG icon registry
   lib/
-    constants.ts
+    constants.ts             # SITE, ROUTES, sizing, EXAMPLE_URL, SITE_URL
     devices.ts               # Device type + DEVICES registry
-    urlValidation.ts         # public-URL validator
+    urlValidation.ts         # public-URL validator (pre-normalize + auto-prepend)
 docs/                    # product foundation (do not delete)
+  QA_CHECKLIST.md        # manual smoke test
 ```
+
+## QA
+Before marking a phase ✅, walk through `docs/QA_CHECKLIST.md` against `npm run dev` and tick each item.
 
 ## Documentation
 - [Product Brief](docs/PRODUCT_BRIEF.md)

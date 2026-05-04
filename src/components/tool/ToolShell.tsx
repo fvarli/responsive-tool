@@ -23,14 +23,18 @@ export function ToolShell() {
     }
   };
 
-  const handleSubmit = () => {
-    const result = validateUrl(draftUrl);
+  const handleSubmit = (override?: string) => {
+    const candidate = override ?? draftUrl;
+    const result = validateUrl(candidate);
     if (!result.ok) {
       setValidationError(result.error);
       return;
     }
     setValidationError(null);
     setCurrentUrl(result.url);
+    if (override !== undefined && override !== draftUrl) {
+      setDraftUrl(override);
+    }
     // Bump nonce so resubmitting the same URL still triggers a reload.
     setReloadNonce((n) => n + 1);
   };
@@ -48,18 +52,25 @@ export function ToolShell() {
     });
   };
 
+  const handleResetDevices = () => {
+    setActiveDeviceIds(new Set(DEFAULT_ACTIVE_DEVICE_IDS));
+  };
+
   return (
     <main className="flex flex-1 flex-col">
-      <UrlInput
-        draftUrl={draftUrl}
-        onDraftChange={handleDraftChange}
-        onSubmit={handleSubmit}
-        validationError={validationError}
-      />
-      <DeviceToolbar
-        activeDeviceIds={activeDeviceIds}
-        onToggle={handleToggleDevice}
-      />
+      <div className="border-b border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        <UrlInput
+          draftUrl={draftUrl}
+          onDraftChange={handleDraftChange}
+          onSubmit={handleSubmit}
+          validationError={validationError}
+        />
+        <DeviceToolbar
+          activeDeviceIds={activeDeviceIds}
+          onToggle={handleToggleDevice}
+          onReset={handleResetDevices}
+        />
+      </div>
       <PreviewWorkspace
         url={currentUrl}
         activeDeviceIds={activeDeviceIds}

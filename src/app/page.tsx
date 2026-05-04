@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { HeroSection } from "@/components/marketing/HeroSection";
-import { ROUTES } from "@/lib/constants";
+import { HowItWorksSection } from "@/components/marketing/HowItWorksSection";
+import { UseCasesSection } from "@/components/marketing/UseCasesSection";
+import { FaqSection } from "@/components/marketing/FaqSection";
+import { ROUTES, SITE, SITE_URL } from "@/lib/constants";
 
 const FEATURES = [
   {
@@ -18,6 +21,22 @@ const FEATURES = [
   },
 ] as const;
 
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: SITE.name,
+  description: SITE.description,
+  url: SITE_URL,
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Any",
+  browserRequirements: "Requires a modern Chromium- or Firefox-based browser.",
+  offers: {
+    "@type": "Offer",
+    price: 0,
+    priceCurrency: "USD",
+  },
+};
+
 export default function HomePage() {
   return (
     <>
@@ -25,9 +44,17 @@ export default function HomePage() {
       <main className="flex-1">
         <HeroSection />
 
-        <section id="features" className="bg-white">
+        <HowItWorksSection />
+
+        <section
+          id="features"
+          aria-labelledby="features-heading"
+          className="border-t border-neutral-200 bg-neutral-50"
+        >
           <div className="mx-auto max-w-6xl px-6 py-24">
-            <h2 className="sr-only">Features</h2>
+            <h2 id="features-heading" className="sr-only">
+              Features
+            </h2>
             <div className="grid gap-8 sm:grid-cols-3">
               {FEATURES.map((f) => (
                 <article
@@ -46,9 +73,19 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="border-t border-neutral-200 bg-neutral-50">
+        <UseCasesSection />
+
+        <FaqSection />
+
+        <section
+          aria-labelledby="cta-heading"
+          className="border-t border-neutral-200 bg-neutral-50"
+        >
           <div className="mx-auto max-w-6xl px-6 py-16 text-center">
-            <h2 className="text-2xl font-semibold tracking-tight text-neutral-900">
+            <h2
+              id="cta-heading"
+              className="text-2xl font-semibold tracking-tight text-neutral-900"
+            >
               Ready to check your site at every size?
             </h2>
             <p className="mt-3 text-neutral-600">
@@ -75,6 +112,12 @@ export default function HomePage() {
           .
         </div>
       </footer>
+
+      <script
+        type="application/ld+json"
+        // JSON.stringify produces ASCII-safe output for our content.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
+      />
     </>
   );
 }

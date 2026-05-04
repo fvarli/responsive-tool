@@ -13,9 +13,12 @@ export function HeroSection() {
             Responsive testing for modern websites
           </h1>
           <p className="mt-6 text-lg leading-8 text-neutral-600">
-            Paste any public URL and preview it side-by-side across desktop,
-            tablet, and mobile viewport sizes. No install, no account — just
-            fast cross-device review.
+            Test responsive design across mobile, tablet, and desktop viewport
+            sizes in one view. Paste any public URL and preview it side-by-side
+            at real device widths — no install, no account, no setup.
+          </p>
+          <p className="mt-3 text-sm text-neutral-500">
+            Free. No login. Runs entirely in your browser.
           </p>
           <div className="mt-10 flex flex-wrap items-center gap-4">
             <Link
@@ -25,10 +28,10 @@ export function HeroSection() {
               Open the tool
             </Link>
             <a
-              href="#features"
+              href="#how-it-works"
               className="text-sm font-medium text-neutral-700 transition-colors hover:text-neutral-900"
             >
-              See features →
+              How it works →
             </a>
           </div>
         </div>

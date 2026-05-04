@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DEVICES } from "@/lib/devices";
+import { EXAMPLE_URL, WORKSPACE_PADDING_PX } from "@/lib/constants";
 import { DeviceFrame } from "./DeviceFrame";
 
 type PreviewWorkspaceProps = {
@@ -10,7 +11,11 @@ type PreviewWorkspaceProps = {
   reloadNonce: number;
 };
 
-const WORKSPACE_PADDING_PX = 48; // 24px each side (3 × 8px)
+const DOTTED_BG = {
+  backgroundImage:
+    "radial-gradient(circle, rgba(0,0,0,0.05) 1px, transparent 1px)",
+  backgroundSize: "16px 16px",
+} as const;
 
 export function PreviewWorkspace({
   url,
@@ -36,6 +41,7 @@ export function PreviewWorkspace({
       <div
         ref={containerRef}
         className="flex flex-1 items-center justify-center bg-neutral-50"
+        style={DOTTED_BG}
       >
         <div className="mx-auto max-w-md px-6 py-24 text-center">
           <h2 className="text-xl font-semibold text-neutral-900">
@@ -43,7 +49,11 @@ export function PreviewWorkspace({
           </h2>
           <p className="mt-3 text-sm leading-6 text-neutral-600">
             Paste a public URL above to see it side-by-side on every active
-            device.
+            device. Try{" "}
+            <code className="rounded bg-neutral-200/60 px-1.5 py-0.5 font-mono text-xs text-neutral-700">
+              {EXAMPLE_URL}
+            </code>{" "}
+            if you want to see it in action.
           </p>
         </div>
       </div>
@@ -56,6 +66,7 @@ export function PreviewWorkspace({
     <div
       ref={containerRef}
       className="flex-1 overflow-auto bg-neutral-100"
+      style={DOTTED_BG}
     >
       <div className="p-6">
         <div className="flex flex-wrap items-start gap-6">

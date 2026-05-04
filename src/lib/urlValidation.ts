@@ -15,31 +15,50 @@ const EXACT_PRIVATE_HOSTS: readonly string[] = [
   "::1",
 ];
 
-export function validateUrl(input: string): ValidationResult {
-  const trimmed = input.trim();
+// Strip ASCII control characters (U+0000-U+001F and U+007F) that may sneak in
+// from pasted text. The RegExp constructor with double-escaped unicode keeps
+// the source ASCII-safe.
+const CONTROL_CHARS_RE = new RegExp("[\\u0000-\\u001F\\u007F]", "g");
+const SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 
-  if (!trimmed) {
-    return { ok: false, error: "Please enter a URL." };
+function preNormalize(input: string): string {
+  let s = input.replace(CONTROL_CHARS_RE, "").trim();
+  // Collapse runs of internal whitespace (defensive against pasted artifacts).
+  s = s.replace(/\s+/g, "");
+  if (!s) return s;
+  // Auto-prepend https:// when the user types a bare hostname.
+  if (!SCHEME_RE.test(s)) {
+    s = `https://${s}`;
+  }
+  return s;
+}
+
+export function validateUrl(input: string): ValidationResult {
+  const normalized = preNormalize(input);
+
+  if (!normalized) {
+    return { ok: false, error: "Enter a URL to preview." };
   }
 
   let parsed: URL;
   try {
-    parsed = new URL(trimmed);
+    parsed = new URL(normalized);
   } catch {
     return {
       ok: false,
-      error: "That doesn't look like a valid URL. Try https://example.com",
+      error:
+        "That URL doesn't look right. Try something like https://example.com.",
     };
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return {
       ok: false,
-      error: "Only http:// and https:// URLs are supported.",
+      error: "Only http:// and https:// URLs can be previewed.",
     };
   }
 
-  // URL.hostname returns IPv6 wrapped in brackets, e.g. "[::1]"
+  // URL.hostname returns IPv6 wrapped in brackets, e.g. "[::1]".
   const rawHost = parsed.hostname.toLowerCase();
   const hostname =
     rawHost.startsWith("[") && rawHost.endsWith("]")
@@ -50,14 +69,14 @@ export function validateUrl(input: string): ValidationResult {
     return {
       ok: false,
       error:
-        "Localhost and loopback addresses can't be previewed. Use a public URL.",
+        "Localhost and loopback addresses can't be embedded. Deploy to a public URL first.",
     };
   }
 
   if (hostname.endsWith(".local")) {
     return {
       ok: false,
-      error: ".local domains can't be previewed. Use a public URL.",
+      error: ".local domains can't be embedded. Deploy to a public URL first.",
     };
   }
 
@@ -65,7 +84,7 @@ export function validateUrl(input: string): ValidationResult {
     return {
       ok: false,
       error:
-        "Private network addresses can't be previewed. Use a public URL.",
+        "Private network addresses can't be embedded. Deploy to a public URL first.",
     };
   }
 

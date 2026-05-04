@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
+import { SITE, SITE_URL } from "@/lib/constants";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -7,28 +8,33 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
-const TITLE = "Responsive Tool | Responsive Website Testing";
-const DESCRIPTION =
-  "Preview and test websites across desktop, tablet, and mobile viewport sizes.";
+const TITLE = SITE.title;
+const DESCRIPTION = SITE.description;
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: TITLE,
   description: DESCRIPTION,
-  applicationName: "Responsive Tool",
+  applicationName: SITE.name,
   keywords: [
     "responsive testing",
+    "responsive design tester",
     "responsive design",
     "device preview",
+    "iframe device preview",
+    "viewport tester",
     "viewport testing",
+    "mobile tablet desktop preview",
     "responsive website checker",
+    "browser based responsive tool",
   ],
-  authors: [{ name: "Responsive Tool" }],
+  authors: [{ name: SITE.name }],
   robots: { index: true, follow: true },
   openGraph: {
     type: "website",
     title: TITLE,
     description: DESCRIPTION,
-    siteName: "Responsive Tool",
+    siteName: SITE.name,
     locale: "en_US",
   },
   twitter: {

@@ -9,40 +9,59 @@ A vertical stack:
 ┌──────────────────────────────────────────────────────────┐
 │ Header (fixed, 64px)                                     │
 ├──────────────────────────────────────────────────────────┤
-│ URL input bar                                            │
-├──────────────────────────────────────────────────────────┤
-│ Device toolbar                                           │
+│ URL input bar          ┐                                 │
+│                        │  elevated control band          │
+│ Device toolbar         ┘  (single white surface,         │
+│                           subtle drop shadow)            │
 ├──────────────────────────────────────────────────────────┤
 │                                                          │
 │              Preview grid (multi-column)                 │
+│                  on a faint dotted canvas                │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
 
 - Header is **fixed** to the viewport top, height **64px**
-- URL input bar and device toolbar sit directly under the header and are sticky (they scroll into the fixed header on long pages and stay pinned otherwise)
-- The preview grid fills the remaining vertical space and scrolls vertically with the page
+- URL input + device toolbar are wrapped in a single elevated band (one white surface, one bottom border, one subtle shadow) so they read as one control surface rather than three stacked panels
+- The preview grid fills the remaining vertical space; its background uses a faint radial-dot pattern to suggest a "canvas"
 
 ## Header
 - **Fixed** position, full width, **64px** tall
-- Left: product name "Responsive Tool" (text logo)
-- Right: minimal — placeholder slot for future actions (export, sign-in)
+- Left: product name "Responsive Tool" (text logo); on `/app` a small `Tool` pill sits next to the name to signal context
+- Right: marketing pages show a primary "Open the tool" CTA; the tool page shows a quiet "← Back to home" link
 - Border-bottom: 1px subtle divider
-- Background: solid surface color so content scrolls cleanly underneath
+- Background: solid surface color (`bg-white/95 backdrop-blur`) so content scrolls cleanly underneath
 
 ## URL Input Bar
 - Full-width input, prominent (clearly the primary action)
-- Placeholder: `Paste a public URL (https://…)`
+- Placeholder: `Paste a public URL (https://example.com)`
 - Submit on Enter or via "Preview" button to the right
-- Inline validation: invalid scheme, localhost, empty, malformed → red helper text below
+- **Clear button** (×) appears inside the input on the right when there is any text
+- **Auto-prepend `https://`**: if the user types a bare hostname like `example.com`, validation prepends `https://` before parsing — so most reasonable inputs just work
+- **Pre-normalization**: leading/trailing whitespace, control characters, and stray internal whitespace are stripped before validation
+- Inline validation: invalid scheme, localhost, private ranges, `.local`, empty, malformed → action-oriented red helper text below the input (one line each)
+- **Example chip** (`Try https://example.com`) appears below the input only when it is empty and no error is showing; clicking it fills the input and submits
 - Recent URLs: dropdown chevron on the right shows the current session's history (Phase 2)
+
+### Validation copy (canonical)
+| Case | Copy |
+|---|---|
+| empty | Enter a URL to preview. |
+| malformed | That URL doesn't look right. Try something like https://example.com. |
+| bad scheme | Only http:// and https:// URLs can be previewed. |
+| localhost / loopback | Localhost and loopback addresses can't be embedded. Deploy to a public URL first. |
+| `.local` | .local domains can't be embedded. Deploy to a public URL first. |
+| RFC1918 | Private network addresses can't be embedded. Deploy to a public URL first. |
 
 ## Device Toolbar
 - Horizontal row of toggleable device chips, grouped by category (mobile / tablet / desktop)
-- Each chip shows: device name + dimensions
+- Each chip shows the device name *and* dimensions inline (e.g., `iPhone SE 375×667`) — no need to hover a tooltip to read sizes
 - Selected chips are filled; deselected are outlined
+- A **counter** on the left reads `N of M active` and surfaces the "at least one device" rule on hover
+- Categories are visually separated by thin vertical dividers
+- A **Reset** button on the right restores all default devices in one click; disabled while all are already active
+- Clicking a chip toggles that device's frame in the preview grid; the last active chip cannot be disabled
 - A `+ Custom` chip opens a dimension entry (Phase 2)
-- Clicking a chip toggles that device's frame in the preview grid
 
 ## Preview Grid
 The preview area is a **responsive multi-column preview layout**.
@@ -62,10 +81,16 @@ Devices wider than the available workspace width auto-fit visually:
 - **Smaller devices** (e.g., iPhone SE at 375 on a 1280px screen) render at scale **1×** — no scaling applied
 - **Larger devices** (e.g., Desktop 1280 on the same screen) render at a scale **<1** computed as `min(1, availableWidth / device.width)`, applied via uniform CSS `transform: scale()`
 - The iframe itself stays at the device's true width and height (so the embedded site sees the correct viewport); only the painted output is shrunk
-- The frame's title bar shows the scale factor when it's <1 (e.g., `Desktop 1280 · 1280 × 800 · 0.96×`); at scale 1 the scale label is omitted
+- The frame's title bar shows the scale factor as a **pill** (`0.96×`) only when scale < 1; the pill carries a tooltip explaining "Visually scaled to fit. The site is rendered at true device width."
+- Scaled frames also use a **dashed** outer border vs. solid for unscaled frames — at-a-glance signal that you're viewing a shrunk render
 - Scaling is uniform and aspect-ratio preserving; no distortion
 - iframe internal scrolling and the workspace's outer scroll are independent — no double scrollbars
 - Scale is auto-computed only; no user-configurable zoom in MVP (deferred to Phase 2)
+
+## Empty / loading / error states (polish)
+- **Empty state** (no URL submitted): centered headline + supporting copy + an inline `https://example.com` code chip the user can read. The example chip in the URL input area is the actual interactive shortcut.
+- **Loading**: three short pulsing skeleton bars (60% / 80% / 40% widths) replace the previous spinner — they read as "page content arriving" rather than "we're stuck"
+- **Error**: alert-triangle icon in a soft red circle, headline `Couldn't load this preview`, two-line body explaining the two likely causes, **Retry** + **Open in new tab** buttons (the new-tab button uses the `external` icon)
 
 ## Device Frame Component
 
@@ -79,9 +104,9 @@ Devices wider than the available workspace width auto-fit visually:
 
 ### Title bar
 - Above the iframe
-- Left: device name + dimensions (e.g., `iPhone 14 Pro · 393 × 852`)
-- Right: reload icon (per-frame reload)
-- Height: 32px; bottom-bordered
+- Left: device name (semibold), dimensions (muted), and — only when scaled — a small **scale pill** (`0.96×`) describing the visual scale via `aria-describedby` and a tooltip ("Visually scaled to fit. The site is rendered at true device width.")
+- Right: an always-visible **Open in new tab** icon link and a **reload** icon button (both inline SVG via the shared `Icon` registry)
+- Height: 40px; bottom-bordered; subtle muted background to layer below the iframe surface
 
 ### iframe container
 - The iframe is sized to the device's exact CSS-pixel `width` × `height`

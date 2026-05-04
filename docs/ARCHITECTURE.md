@@ -27,23 +27,29 @@ A single-page web app. All MVP functionality runs client-side in the browser. No
 ```
 src/
   app/
-    layout.tsx           # root layout, SEO metadata, font, html/body chrome
-    page.tsx             # marketing landing (/)
+    layout.tsx           # root layout, SEO metadata, metadataBase, font
+    page.tsx             # marketing landing (/) — composes marketing sections + WebApplication JSON-LD
     app/page.tsx         # tool route wrapper (/app) — server component
     globals.css          # Tailwind import + @theme tokens
   components/
-    layout/SiteHeader.tsx       # fixed 64px header (marketing + tool variants)
-    marketing/HeroSection.tsx   # landing hero
+    layout/SiteHeader.tsx       # fixed 64px header (marketing + tool variants; Tool pill on /app)
+    marketing/
+      HeroSection.tsx           # landing hero (H1, subhead, primary CTA)
+      HowItWorksSection.tsx     # 3-step "Paste / Preview / Iterate"
+      UseCasesSection.tsx       # 4 persona cards
+      FaqSection.tsx            # 6-Q FAQ in <dl>
     tool/
-      ToolShell.tsx             # client island: state + composition
-      UrlInput.tsx              # URL input + Preview button
-      DeviceToolbar.tsx         # device chips, grouped by category
-      PreviewWorkspace.tsx      # measures availableWidth; flex-wrap of frames or empty state
-      DeviceFrame.tsx           # title bar + scaled iframe + per-frame state machine
+      ToolShell.tsx             # client island: state + composition + elevated control band
+      UrlInput.tsx              # URL input, clear button, example chip
+      DeviceToolbar.tsx         # chips with dimensions, counter, reset, dividers
+      PreviewWorkspace.tsx      # measures availableWidth; flex-wrap; dotted-canvas bg
+      DeviceFrame.tsx           # title bar, scale pill, scaled iframe, skeleton/error states
+    ui/Icon.tsx                 # inline-SVG icon registry (reload/external/x/info/alert/check/arrow)
   lib/
-    constants.ts                # SITE, ROUTES, HEADER_HEIGHT_PX
+    constants.ts                # SITE, ROUTES, HEADER_HEIGHT_PX, WORKSPACE_PADDING_PX,
+                                # LOAD_TIMEOUT_MS, EXAMPLE_URL, SITE_URL
     devices.ts                  # Device type, DEVICES registry, category helpers
-    urlValidation.ts            # validateUrl() — http(s), reject private/loopback
+    urlValidation.ts            # validateUrl() — pre-normalize, auto-prepend https://, reject private/loopback
 ```
 
 ### Logical modules
