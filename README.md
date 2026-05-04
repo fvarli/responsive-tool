@@ -11,11 +11,11 @@ A web app for previewing any public URL across multiple device sizes side-by-sid
 ## MVP Summary
 Paste a public URL, see it rendered simultaneously inside a set of device-sized iframes (mobile, tablet, desktop). No login, no backend, no exports — just fast cross-device preview.
 
-## Planned Stack
-TBD. Likely a modern frontend framework with iframe-based preview. The stack will be chosen at the start of Phase 1 — see `docs/ROADMAP.md`.
+## Stack
+TBD
 
-## Development Status
-**Early planning / docs-only.** No application code yet. Product foundation lives under `docs/`.
+## Status
+Planning (docs-only). No application code yet. Product foundation lives under `docs/`.
 
 ## Documentation
 - [Product Brief](docs/PRODUCT_BRIEF.md)

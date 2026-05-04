@@ -28,6 +28,9 @@
 - Confirm no regressions in earlier phases before moving on
 
 ## Keep Responsive Tool Isolated From Other Projects
+**This project must remain isolated from other projects in the same workspace.**
+
 - This repository is independent of any sibling projects in `/home/fvarli/Desktop/WebProjects/` (notably `lune-doc` and `techchefdelights`)
 - Do not import code, share dependencies, or cross-reference docs between Responsive Tool and those projects
 - Never copy configuration, build pipelines, or environment files from another project without auditing for project-specific assumptions
+- Treat shared workspace tooling (linters, formatters) as project-local — configure them inside this repo, not from a workspace-level source

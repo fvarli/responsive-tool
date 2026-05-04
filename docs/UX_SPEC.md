@@ -2,103 +2,147 @@
 
 > Purpose: define the product UI in detail without a design tool. Source of truth for layout, states, and interaction.
 
-## Main App Layout
+## Layout Structure
 A vertical stack:
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ Header                                                   │
+│ Header (fixed, 64px)                                     │
 ├──────────────────────────────────────────────────────────┤
-│ URL input area                                           │
+│ URL input bar                                            │
 ├──────────────────────────────────────────────────────────┤
-│ Device preset toolbar                                    │
+│ Device toolbar                                           │
 ├──────────────────────────────────────────────────────────┤
 │                                                          │
-│                    Preview workspace                     │
+│              Preview grid (multi-column)                 │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
 
-- Header, URL input, and toolbar are sticky to the top
-- Preview workspace fills remaining viewport height and scrolls horizontally on desktop
+- Header is **fixed** to the viewport top, height **64px**
+- URL input bar and device toolbar sit directly under the header and are sticky (they scroll into the fixed header on long pages and stay pinned otherwise)
+- The preview grid fills the remaining vertical space and scrolls vertically with the page
 
 ## Header
-- Left: product name "Responsive Tool" (text logo, no decoration)
+- **Fixed** position, full width, **64px** tall
+- Left: product name "Responsive Tool" (text logo)
 - Right: minimal — placeholder slot for future actions (export, sign-in)
-- Height: ~56px
 - Border-bottom: 1px subtle divider
+- Background: solid surface color so content scrolls cleanly underneath
 
-## URL Input Area
+## URL Input Bar
 - Full-width input, prominent (clearly the primary action)
 - Placeholder: `Paste a public URL (https://…)`
 - Submit on Enter or via "Preview" button to the right
-- Inline validation: invalid scheme, empty, malformed → red helper text below
+- Inline validation: invalid scheme, localhost, empty, malformed → red helper text below
 - Recent URLs: dropdown chevron on the right shows the current session's history (Phase 2)
 
-## Device Preset Toolbar
-- Horizontal row of toggleable preset chips (e.g., `iPhone SE`, `iPad`, `Desktop 1280`)
-- Selected presets are filled; deselected are outlined
+## Device Toolbar
+- Horizontal row of toggleable device chips, grouped by category (mobile / tablet / desktop)
+- Each chip shows: device name + dimensions
+- Selected chips are filled; deselected are outlined
 - A `+ Custom` chip opens a dimension entry (Phase 2)
-- Clicking a chip toggles that preset's frame in the workspace
+- Clicking a chip toggles that device's frame in the preview grid
 
-## Preview Workspace
-- Renders one `device-frame` per active preset
-- Layout: horizontal row, each frame at its own width, gap of 24px between frames
-- Workspace scrolls horizontally when total width exceeds viewport
-- Background: neutral light grey so frames stand out
-- Padding: 24px around the frame row
+## Preview Grid
+- Renders one `device-frame` per active device
+- Layout: **CSS grid** with multiple columns on desktop (see Responsive Behavior)
+- Each cell sizes to its device's natural width; the column widths are derived from the widest device in the row
+- Gap: 24px between cells, both axes
+- Background: neutral light surface so frames stand out
+- Padding: 24px around the grid
+- Cells flow row-by-row; the grid itself does not scroll horizontally (page scroll is vertical only)
 
 ## Device Frame Component
-```
-┌─ iPhone SE · 375 × 667 ──────────── ⟳ ┐
-│                                       │
-│           [iframe content]            │
-│                                       │
-└───────────────────────────────────────┘
-```
-- Header strip above the iframe: device label + dimensions on the left, reload icon on the right
-- Iframe is the preset's exact width and height
-- Border: 1px subtle, rounded corners
-- Shadow: soft drop shadow to lift off the workspace background
 
-## Empty State
+```
+┌─ iPhone 14 Pro · 393 × 852 ──────────── ⟳ ┐
+│                                           │
+│            [iframe container]             │
+│                                           │
+└───────────────────────────────────────────┘
+```
+
+### Title bar
+- Above the iframe
+- Left: device name + dimensions (e.g., `iPhone 14 Pro · 393 × 852`)
+- Right: reload icon (per-frame reload)
+- Height: 32px; bottom-bordered
+
+### iframe container
+- The iframe is sized to the device's exact CSS-pixel `width` × `height`
+- The container has a 1px subtle border, rounded corners, and a soft drop shadow
+- Container background matches the iframe's intrinsic background until load
+
+### Independent scrolling
+- Each frame scrolls independently — there is no synchronized scrolling across frames
+- The iframe handles its own internal scroll (vertical and horizontal as the embedded site requires)
+
+### Overflow behavior
+- If the device width exceeds the column it lands in (rare; e.g., narrow viewport with a wide desktop preset), the **container** scrolls horizontally inside its grid cell — the iframe does **not** shrink or scale
+- The page itself never scrolls horizontally — overflow is always contained inside the frame's cell
+
+## States
+
+### Empty (no URL)
 - Shown when no URL has been entered
-- Centered in the workspace area
+- Centered in the preview area (replaces the grid)
 - Icon/illustration placeholder + headline + supporting text:
   - Headline: `Preview any URL across devices`
   - Supporting: `Paste a public URL above to get started.`
 
-## Loading State
-- Per-frame: skeleton or spinner overlaid on the iframe area until the iframe `load` event fires
-- Global: when a URL is first submitted, the workspace shows a brief overall loading indication then resolves to per-frame states
+### Loading (spinner / skeleton)
+- Per-frame: skeleton placeholder inside the iframe container until the iframe `load` event fires
+- Global: when a URL is first submitted, the grid briefly shows a top-progress indicator then resolves to per-frame loading states
+- A frame remains in loading state until its `load` event or a timeout fires (after which it transitions to error)
 
-## Error State
+### Error (blocked iframe or invalid URL)
 Each error has a distinct, actionable message:
-- **Invalid URL** — under the input, before any frame renders
-- **Refused to embed** (X-Frame-Options / frame-ancestors) — frame-level: `This site refuses to be embedded. Open in new tab ↗`
+- **Invalid URL** — under the URL input bar, before any frame renders. Examples: malformed, non-`http(s)` scheme, localhost
+- **Blocked / refused to embed** (X-Frame-Options / frame-ancestors) — replaces the frame's iframe with: headline `This site refuses to be embedded`, primary action `Open in new tab ↗`, secondary action `Retry`
 - **Mixed content** — frame-level: `Cannot load HTTP content over HTTPS. Try the https:// version.`
-- **Network error / timeout** — frame-level: `Couldn't load this URL. Retry?`
+- **Network error / timeout** — frame-level: `Couldn't load this URL.` with a `Retry` action
 
 Errors stay scoped to the affected frame; other frames keep working.
 
 ## Responsive Behavior
-- **Desktop (≥1024px):** full layout, horizontal frame row with horizontal scroll
-- **Tablet (640–1023px):** header + URL input + toolbar still horizontal but condensed; frames stack vertically with horizontal scroll only inside frames if needed
-- **Mobile (<640px):** workspace stacks frames vertically; toolbar becomes a horizontally scrollable chip row; URL input expands to full width
-- Note: the tool is primarily a desktop tool; mobile is for spot-checking only
+Breakpoints are based on **viewport width of the tool itself**, not the embedded sites.
 
-## Spacing & Hierarchy
-- Base spacing unit: 8px
-- Section padding: 24px
-- Frame gap: 24px
-- Type scale: title 20px / body 14px / helper 12px
-- Hierarchy: URL input is the visual anchor; toolbar is secondary; header is muted
-- Color: neutral palette with one accent color for primary actions and selected states
+- **Desktop (≥1280px):** multi-column grid; as many columns as fit at the gap and padding budget (typically 2–4)
+- **Tablet (768–1279px):** reduced columns — typically 1–2 columns; toolbar condensed; URL input full-width
+- **Mobile (<768px):** stacked — single column, frames render in order; toolbar becomes a horizontally scrollable chip row; URL input full-width
+
+The tool is desktop-first. Mobile is supported for spot-checking only.
+
+## Spacing
+- **8px grid system** — every margin, padding, gap, and component dimension is a multiple of 8px (4px reserved for hairline-level adjustments only)
+- Section padding: 24px (3 units)
+- Grid gap: 24px (3 units)
+- Frame title bar height: 32px (4 units)
+- Header height: 64px (8 units)
+- Consistent horizontal/vertical rhythm across components
+
+## Hierarchy
+- URL input bar is the visual anchor (largest, highest contrast)
+- Device toolbar is secondary
+- Header is muted (chrome, not content)
+- Frame title bars are tertiary text
+
+## Type Scale
+- Title: 20px / 28px line height
+- Body: 14px / 20px line height
+- Helper / dimensions: 12px / 16px line height
+
+## Color
+- Neutral palette (light theme in MVP)
+- One accent color for primary actions and selected chip state
+- Error: distinct foreground color, never used as decoration
+- Frame title bar text muted relative to body content
 
 ## Interaction Notes
 - Enter in URL input → preview
-- Click on a preset chip → toggle preset (frame appears/disappears with a brief fade)
+- Click a device chip → toggle that device in the grid (frame appears/disappears with a brief fade)
 - Click reload on a frame → reload that frame only
-- Global reload (header/toolbar) → reload all frames
-- All frame controls remain reachable on keyboard (Tab order: input → preview button → preset chips → frame controls)
+- Global reload (in header / toolbar) → reload all frames
+- All controls reachable on keyboard (Tab order: URL input → preview button → device chips → frame controls)
 - No modal dialogs in MVP — all states are inline

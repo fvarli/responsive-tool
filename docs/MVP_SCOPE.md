@@ -4,31 +4,37 @@
 
 ## MVP Assumptions
 - **Web app** — runs entirely in the browser; no install
-- **Public URL preview first** — only publicly reachable URLs are supported in MVP
-- **No auth in MVP** — no accounts, no projects, no saved sessions
-- **Screenshot / export after MVP** — exports are explicitly post-MVP
+- **Public URLs only** — only publicly reachable `http(s)` URLs are supported
+- **No localhost / dev URLs** — `localhost`, `127.0.0.1`, private RFC1918 ranges, and `*.local` hosts are explicitly rejected by URL validation
+- **No authentication** — no accounts, no projects, no saved sessions
+- **No screenshot / export** — exports are explicitly post-MVP
+- **No sync scrolling** — each frame scrolls independently; cross-frame scroll synchronization is out of scope
 
-## In-Scope (MVP)
-- URL input with basic validation (must be `http(s)://`, public)
-- Predefined device presets (small curated set: e.g. mobile, tablet, desktop)
-- Side-by-side preview workspace rendering each active preset in an iframe
+## In-Scope
+- URL input with validation (must be `http(s)://`, public, non-localhost)
+- Predefined device presets (small curated set: mobile, tablet, desktop)
+- Multi-device preview workspace rendering each active preset in its own iframe
 - Per-frame device label and dimensions
-- Empty / loading / error states for the preview area
+- Empty / loading / error states
 - Per-frame and global reload actions
+- Independent per-frame scrolling
 - Responsive layout for the tool's own UI (desktop-first)
 
-## Out of Scope (MVP)
+## Out of Scope
+- Public URL exclusions: localhost, 127.0.0.1, private network ranges, `*.local`, behind-auth pages, local files
 - User accounts, sign-in, saved projects
 - Screenshot capture, PDF export, share links
 - Custom user-defined device presets
-- Behind-auth previews, local-file previews, browser extension
+- Synchronized scrolling across frames
+- Cross-frame interaction mirroring (clicks, form input)
 - Cross-browser engines (Firefox / Safari rendering)
 - Performance metrics, accessibility audits
 - Network throttling, geolocation, user-agent spoofing
 - Team collaboration features
+- Browser extension or desktop wrapper
 
 ## Success Criteria
-- A user can paste a URL and see it rendered across all preset devices in under 5 seconds on a typical broadband connection
+- A user can paste a public URL and see it across all preset devices in under 5 seconds on a typical broadband connection
 - Sites that refuse to embed (X-Frame-Options / frame-ancestors) are clearly surfaced with an actionable message
 - The UI is usable on a 1280px-wide laptop and degrades gracefully on tablets
 - Zero blocking errors on the happy path across the latest two stable Chromium versions
