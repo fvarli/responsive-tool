@@ -19,7 +19,7 @@ Paste a public URL, see it rendered simultaneously inside a set of device-sized 
 - shadcn/ui-compatible structure (no UI components installed yet)
 
 ## Status
-**Phase 1A — Frontend shell scaffolded.** Marketing landing page and tool shell are in place; iframe preview logic is not yet implemented. See `docs/ROADMAP.md` for the phase plan and `docs/ARCHITECTURE.md` for technical details.
+**Phase 1B — Preview engine implemented.** Marketing landing, tool shell, URL input with public-only validation, device toolbar, and a multi-iframe preview workspace with per-frame viewport scaling, loading/error/timeout states, and per-frame reload are in place. See `docs/ROADMAP.md` for the phase plan and `docs/ARCHITECTURE.md` for technical details.
 
 ## Development
 
@@ -36,15 +36,21 @@ src/
   app/
     layout.tsx           # root layout + SEO metadata
     page.tsx             # marketing landing (/)
-    app/
-      page.tsx           # tool shell (/app)
+    app/page.tsx         # tool route wrapper (/app)
     globals.css
   components/
     layout/SiteHeader.tsx
     marketing/HeroSection.tsx
-    tool/ToolShell.tsx
+    tool/
+      ToolShell.tsx          # client island with state
+      UrlInput.tsx
+      DeviceToolbar.tsx
+      PreviewWorkspace.tsx
+      DeviceFrame.tsx        # title bar + scaled iframe
   lib/
     constants.ts
+    devices.ts               # Device type + DEVICES registry
+    urlValidation.ts         # public-URL validator
 docs/                    # product foundation (do not delete)
 ```
 

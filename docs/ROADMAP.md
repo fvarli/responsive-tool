@@ -18,7 +18,7 @@
 
 ## Phase 1 — Frontend MVP
 
-### Phase 1A — Frontend shell (in progress)
+### Phase 1A — Frontend shell ✅
 **Goals:** stand up the app skeleton, marketing landing, and tool shell with no preview logic.
 **Deliverables:**
 - Next.js + TypeScript + Tailwind scaffold (App Router, `src/` layout)
@@ -35,14 +35,15 @@
 - `/app` renders the tool shell with all placeholders, no functional iframe yet
 - No backend, auth, or database
 
-### Phase 1B — Preview engine
+### Phase 1B — Preview engine ✅
 **Goals:** ship the core multi-device preview experience.
 **Deliverables:**
 - URL input with validation (public `http(s)`, reject localhost / private ranges)
 - Device preset registry (small curated set; see ARCHITECTURE §3)
-- Preview workspace rendering all active presets in iframes (multi-column grid)
-- Empty / loading / error states (including non-embeddable fallback)
-- Per-frame and global reload
+- Preview workspace rendering all active devices in iframes (responsive multi-column preview layout, flex-wrap)
+- Per-frame viewport scaling so wide devices fit narrow viewports (CSS transform; see ARCHITECTURE §5.5)
+- Empty / loading / error states with 10s timeout
+- Per-frame reload
 
 **Acceptance criteria:**
 - A user can paste a public URL and see it across all presets within 5 seconds

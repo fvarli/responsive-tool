@@ -45,13 +45,27 @@ A vertical stack:
 - Clicking a chip toggles that device's frame in the preview grid
 
 ## Preview Grid
+The preview area is a **responsive multi-column preview layout**.
+
 - Renders one `device-frame` per active device
-- Layout: **CSS grid** with multiple columns on desktop (see Responsive Behavior)
-- Each cell sizes to its device's natural width; the column widths are derived from the widest device in the row
+- Each cell sizes to its device's natural width; smaller devices fit alongside others naturally
 - Gap: 24px between cells, both axes
 - Background: neutral light surface so frames stand out
 - Padding: 24px around the grid
-- Cells flow row-by-row; the grid itself does not scroll horizontally (page scroll is vertical only)
+- Cells flow row-by-row
+
+**Implementation note:** Implementation uses `flex-wrap` to preserve each device frame's natural width; visually this behaves as a responsive multi-column layout. (CSS grid was considered but would have forced uniform track widths, which conflicts with frames whose widths must equal exact device CSS pixels.)
+
+### Scaled rendering
+Devices wider than the available workspace width auto-fit visually:
+
+- **Smaller devices** (e.g., iPhone SE at 375 on a 1280px screen) render at scale **1×** — no scaling applied
+- **Larger devices** (e.g., Desktop 1280 on the same screen) render at a scale **<1** computed as `min(1, availableWidth / device.width)`, applied via uniform CSS `transform: scale()`
+- The iframe itself stays at the device's true width and height (so the embedded site sees the correct viewport); only the painted output is shrunk
+- The frame's title bar shows the scale factor when it's <1 (e.g., `Desktop 1280 · 1280 × 800 · 0.96×`); at scale 1 the scale label is omitted
+- Scaling is uniform and aspect-ratio preserving; no distortion
+- iframe internal scrolling and the workspace's outer scroll are independent — no double scrollbars
+- Scale is auto-computed only; no user-configurable zoom in MVP (deferred to Phase 2)
 
 ## Device Frame Component
 

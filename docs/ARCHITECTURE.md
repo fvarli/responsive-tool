@@ -29,22 +29,29 @@ src/
   app/
     layout.tsx           # root layout, SEO metadata, font, html/body chrome
     page.tsx             # marketing landing (/)
-    app/page.tsx         # tool shell (/app)
+    app/page.tsx         # tool route wrapper (/app) — server component
     globals.css          # Tailwind import + @theme tokens
   components/
     layout/SiteHeader.tsx       # fixed 64px header (marketing + tool variants)
     marketing/HeroSection.tsx   # landing hero
-    tool/ToolShell.tsx          # tool page shell (placeholders today)
+    tool/
+      ToolShell.tsx             # client island: state + composition
+      UrlInput.tsx              # URL input + Preview button
+      DeviceToolbar.tsx         # device chips, grouped by category
+      PreviewWorkspace.tsx      # measures availableWidth; flex-wrap of frames or empty state
+      DeviceFrame.tsx           # title bar + scaled iframe + per-frame state machine
   lib/
     constants.ts                # SITE, ROUTES, HEADER_HEIGHT_PX
+    devices.ts                  # Device type, DEVICES registry, category helpers
+    urlValidation.ts            # validateUrl() — http(s), reject private/loopback
 ```
 
 ### Logical modules
-- **`url-input`** — accepts and validates URLs; emits a normalized URL to the workspace *(Phase 1B)*
-- **`device-presets`** — static registry of device objects (see §3) *(Phase 1B)*
-- **`preview-workspace`** — lays out one `device-frame` per active preset in a responsive grid *(Phase 1B)*
-- **`device-frame`** — renders an iframe at the preset's dimensions with a title bar and reload control *(Phase 1B)*
-- **`app-shell`** (`SiteHeader` + `ToolShell`) — fixed 64px header, layout, empty/loading/error states *(Phase 1A — shell only)*
+- **`url-input`** (`UrlInput.tsx` + `urlValidation.ts`) — accepts and validates URLs; emits a normalized URL to the workspace
+- **`device-presets`** (`devices.ts`) — static registry of `Device` objects (see §3)
+- **`preview-workspace`** (`PreviewWorkspace.tsx`) — lays out one `device-frame` per active device in a responsive multi-column layout; measures its own width and propagates `availableWidth` to each frame for scaling (see §5)
+- **`device-frame`** (`DeviceFrame.tsx`) — renders an iframe at the device's dimensions with a title bar, reload control, and viewport scaling
+- **`app-shell`** (`SiteHeader` + `ToolShell`) — fixed 64px header, layout, empty/loading/error states; `ToolShell` is the client island that owns state
 - **`telemetry-stub`** — placeholder for future error logging / analytics (no-op in MVP)
 
 ## 3. Device Preset System
@@ -81,19 +88,51 @@ type Device = {
 ## 5. Viewport Rendering Strategy
 
 ### iframe vs. scaling
-- Each frame is a real iframe sized to the device's exact `width` × `height` in CSS pixels
-- We do **not** scale (transform) iframe content in MVP — scaling distorts hit-testing, fonts, and DPR-sensitive layouts
-- If a frame's natural width exceeds the available column width, the frame scrolls horizontally inside its container (see overflow rules below)
+- Each frame is a real iframe whose `width`/`height` attributes are the device's exact CSS pixels (e.g., 1280×800)
+- We do **not** resize the iframe content; the iframe always lays out at the device's true dimensions so hit-testing, fonts, and media queries behave as the site sees them
+- For visual fit only, we apply a uniform CSS `transform: scale(N)` on a container around the iframe (see §5.5). The iframe's own dimensions are unaffected; only the painted output is shrunk.
 
 ### Width handling
 - Frames render at their preset's true width regardless of the host viewport
-- The grid column accommodates the widest frame in that row up to a max; beyond that, the frame's container overflows internally
+- When the workspace is narrower than a device's natural width, that frame's visual rendering shrinks via the scale transform; the iframe itself still operates at the true device width
+- Smaller devices stay at scale 1 and lay out side-by-side via `flex-wrap` (see §5.6)
 
 ### Scroll behavior
-- The iframe itself scrolls vertically and horizontally as the embedded site requires
-- The frame's container does **not** add a second scroll layer except in the overflow case above
-- The page itself scrolls vertically when the grid is taller than the viewport
-- Global page does not horizontally scroll; long content stays inside frame containers
+- The iframe itself scrolls vertically and horizontally as the embedded site requires (this scroll is internal to the iframe and is unaffected by our scale transform)
+- The frame's outer container (the visible scaled box) uses `overflow: hidden` and does **not** add a second scrollbar
+- The page itself scrolls vertically when the workspace is taller than the viewport
+- The page does not scroll horizontally; if a single frame's scaled width still exceeds the workspace, the workspace container scrolls horizontally — never the page
+
+## 5.5 Viewport Scaling Strategy
+
+**Why:** A 1280-pixel desktop preset cannot fit on a typical 1280–1366px laptop window once browser chrome and workspace padding are subtracted. Without scaling, every session forces horizontal scrolling. We auto-fit visually while keeping the iframe semantically at true device size.
+
+**Formula:**
+```
+scale = Math.min(1, availableWidth / device.width)
+```
+
+- `availableWidth` = the workspace's inner content width (its `clientWidth` minus 48px horizontal padding), measured in `PreviewWorkspace` via `ResizeObserver` and propagated to each `DeviceFrame` as a prop
+- `availableWidth` is the maximum width any single frame may visually occupy. Smaller frames render at scale 1 and lay out alongside others via `flex-wrap`; only frames wider than `availableWidth` shrink.
+
+**Implementation: CSS transform only.**
+- The iframe's `width` / `height` attributes stay at the device's true CSS pixels — no resizing, no DPR tricks
+- A two-layer container wraps each iframe:
+  - Outer: visible scaled box with width `device.width * scale`, height `device.height * scale`, and `overflow: hidden`
+  - Inner: true device box with `width: device.width`, `height: device.height`, `transform: scale(N)`, `transform-origin: top left`
+- Only uniform scale is applied — never anisotropic — so aspect ratio and layout fidelity are preserved
+
+**Title bar label:** `Device Name · W × H` always; `· N.NN×` is appended only when scale < 1 (e.g., `Desktop 1280 · 1280 × 800 · 0.96×`).
+
+**Reactivity:** ResizeObserver re-emits `availableWidth` on workspace size changes (window resize, layout shifts). Each frame recomputes its scale on every render.
+
+**Constraints (verified in implementation):**
+- iframe scrollbars (rendered by the embedded site itself) are unaffected
+- No double scrollbars on the frame: outer box is `overflow: hidden`; only the iframe's own internal scroll exists
+- Aspect ratio preserved; no distortion
+- No user-configurable zoom in MVP — scale is purely derived from `availableWidth + device.width` and is not persisted (deferred to Phase 2)
+
+**SSR / first paint:** `availableWidth` initializes to 0; while 0, scale is treated as 1 so first paint shows true-size frames; the observer fires immediately after mount and updates the scale on the next render.
 
 ## 6. iframe Security
 
@@ -123,24 +162,29 @@ type Device = {
 
 ## 7. Non-Embeddable Site Fallback Strategy
 
-When a site refuses to embed, we cannot render it. We must fail gracefully.
+When a site refuses to embed via `X-Frame-Options` or CSP `frame-ancestors`, we cannot render it. We do **not** attempt to detect this client-side, and we cannot reliably do so — this is a permanent limitation.
 
-### Error state
-The frame's iframe area is replaced by a frame-level error block containing:
-- Icon + headline: `This site refuses to be embedded`
-- Reason summary: `The site sets X-Frame-Options or a frame-ancestors policy that blocks preview.`
-- Primary action: `Open in new tab ↗` (opens the URL in `_blank`)
-- Secondary action: `Retry` (re-attempts the load — useful after a transient failure)
+### Why we don't (and can't) detect blocks reliably
+- The browser navigates blocked iframes to its own refusal page and **fires the iframe `load` event** — from JavaScript's perspective, the frame "loaded successfully"
+- Cross-origin DOM probing (`contentDocument`, `contentWindow.location`) is forbidden by the same-origin policy and we explicitly do not attempt it (see §6 "Cross-origin opacity")
+- Heuristics like measuring `contentWindow.length` or comparing intrinsic sizes are unreliable across browsers and target sites; they would produce false positives and a worse UX than honest framing
 
-### Detection heuristic (MVP)
-- Wait up to N seconds for the iframe `load` event
-- After load, attempt a benign cross-origin probe (e.g., access `contentDocument`); a same-origin success means the embed worked, an error means cross-origin (normal — keep the frame), no `load` event at all means likely blocked
-- If neither path produces a frame, switch to the error state
+### What actually happens
+- The iframe state machine reports `loaded` for blocked sites; the user sees the browser's refusal UI rendered inside the frame
+- Our 10-second load timeout catches genuine network failures (DNS, connection reset, slow servers) — **not** header-blocked sites
+- The frame's error overlay (with **Retry** and **Open in new tab ↗**) only appears for the timeout/`onError` paths
 
-### User guidance
-- Surface the error per-frame so other frames continue to work
-- Explain that this is a property of the target site, not the tool
-- Provide the open-in-tab escape hatch so the user can still inspect the site at that width manually
+### Error block content
+When the error overlay does appear (network timeout / `onError`), it shows:
+- Headline: `Couldn't load this preview`
+- Body: explains the two likely causes (refused embedding *or* timeout)
+- Primary action: `Retry`
+- Secondary action: `Open in new tab ↗`
+
+### User guidance for blocked sites
+- The headline is intentionally generic ("Couldn't load") rather than implying we know the cause
+- The "Open in new tab" affordance is the user's actual escape hatch when a frame paints the browser's refusal page
+- Errors are always per-frame; other frames continue working independently
 
 ## 8. Data Flow (MVP)
 1. User enters URL → `url-input` validates and normalizes
@@ -151,10 +195,11 @@ The frame's iframe area is replaced by a frame-level error block containing:
 6. No data leaves the browser
 
 ## 9. Known Limitations
-- Cannot preview sites that refuse iframe embedding (see §7 fallback)
+- **Cannot detect** sites that refuse iframe embedding (X-Frame-Options / CSP frame-ancestors); they appear as the browser's refusal page inside an otherwise "loaded" frame. The user mitigates via "Open in new tab" — see §7
 - Cannot preview behind-auth content
 - Cannot preview localhost / dev URLs (out of scope)
-- Cannot run real device engines — frames are resized desktop browsers, not actual mobile rendering
+- Cannot run real device engines — frames are real-sized iframes inside the desktop browser, not actual mobile rendering
 - Cannot measure performance or capture network logs
 - Cannot bypass CORS, X-Frame-Options, or CSP frame-ancestors
 - Cannot synchronize scrolling across frames in MVP
+- No user-configurable zoom in MVP — scale is auto-computed only (deferred to Phase 2)
