@@ -2,6 +2,14 @@
 
 > Purpose: high-level technical shape of Responsive Tool.
 
+## Stack
+- **Framework:** Next.js (App Router, `src/` directory)
+- **Language:** TypeScript
+- **Styling:** Tailwind CSS (v4 — config via `@theme` in `globals.css`)
+- **UI primitives:** shadcn/ui-compatible structure; no UI library installed yet
+- **Runtime model:** Server Components by default; client islands only where interactivity requires them
+- **No backend in MVP** (see §1)
+
 ## 1. High-Level Architecture
 A single-page web app. All MVP functionality runs client-side in the browser. No backend in MVP; a thin API layer is reserved for post-MVP features (screenshots, share links, accounts).
 
@@ -14,11 +22,29 @@ A single-page web app. All MVP functionality runs client-side in the browser. No
 ```
 
 ## 2. Frontend Modules
-- **`url-input`** — accepts and validates URLs; emits a normalized URL to the workspace
-- **`device-presets`** — static registry of device objects (see §3)
-- **`preview-workspace`** — lays out one `device-frame` per active preset in a responsive grid
-- **`device-frame`** — renders an iframe at the preset's dimensions with a title bar and reload control
-- **`app-shell`** — fixed header, layout, empty/loading/error states, theming hooks
+
+### Source layout
+```
+src/
+  app/
+    layout.tsx           # root layout, SEO metadata, font, html/body chrome
+    page.tsx             # marketing landing (/)
+    app/page.tsx         # tool shell (/app)
+    globals.css          # Tailwind import + @theme tokens
+  components/
+    layout/SiteHeader.tsx       # fixed 64px header (marketing + tool variants)
+    marketing/HeroSection.tsx   # landing hero
+    tool/ToolShell.tsx          # tool page shell (placeholders today)
+  lib/
+    constants.ts                # SITE, ROUTES, HEADER_HEIGHT_PX
+```
+
+### Logical modules
+- **`url-input`** — accepts and validates URLs; emits a normalized URL to the workspace *(Phase 1B)*
+- **`device-presets`** — static registry of device objects (see §3) *(Phase 1B)*
+- **`preview-workspace`** — lays out one `device-frame` per active preset in a responsive grid *(Phase 1B)*
+- **`device-frame`** — renders an iframe at the preset's dimensions with a title bar and reload control *(Phase 1B)*
+- **`app-shell`** (`SiteHeader` + `ToolShell`) — fixed 64px header, layout, empty/loading/error states *(Phase 1A — shell only)*
 - **`telemetry-stub`** — placeholder for future error logging / analytics (no-op in MVP)
 
 ## 3. Device Preset System

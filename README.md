@@ -12,10 +12,41 @@ A web app for previewing any public URL across multiple device sizes side-by-sid
 Paste a public URL, see it rendered simultaneously inside a set of device-sized iframes (mobile, tablet, desktop). No login, no backend, no exports — just fast cross-device preview.
 
 ## Stack
-TBD
+**Next.js (App Router) + TypeScript + Tailwind CSS.**
+- Next.js 16, React 19, TypeScript, Tailwind v4
+- App Router with `src/` directory
+- SEO-ready metadata from day one
+- shadcn/ui-compatible structure (no UI components installed yet)
 
 ## Status
-Planning (docs-only). No application code yet. Product foundation lives under `docs/`.
+**Phase 1A — Frontend shell scaffolded.** Marketing landing page and tool shell are in place; iframe preview logic is not yet implemented. See `docs/ROADMAP.md` for the phase plan and `docs/ARCHITECTURE.md` for technical details.
+
+## Development
+
+```bash
+npm install
+npm run dev      # http://localhost:3000
+npm run lint
+npm run build
+```
+
+## Project Structure
+```
+src/
+  app/
+    layout.tsx           # root layout + SEO metadata
+    page.tsx             # marketing landing (/)
+    app/
+      page.tsx           # tool shell (/app)
+    globals.css
+  components/
+    layout/SiteHeader.tsx
+    marketing/HeroSection.tsx
+    tool/ToolShell.tsx
+  lib/
+    constants.ts
+docs/                    # product foundation (do not delete)
+```
 
 ## Documentation
 - [Product Brief](docs/PRODUCT_BRIEF.md)

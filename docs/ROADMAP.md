@@ -2,7 +2,10 @@
 
 > Purpose: phased plan from foundation to SaaS.
 
-## Phase 0 — Foundation
+## Stack
+**Next.js (App Router) + TypeScript + Tailwind CSS** — chosen at the start of Phase 1A. See `docs/ARCHITECTURE.md` for module breakdown.
+
+## Phase 0 — Foundation ✅
 **Goals:** lock product positioning, scope, and technical approach before code.
 **Deliverables:**
 - This documentation set (`README.md`, `docs/*`)
@@ -14,14 +17,32 @@
 - A new contributor can onboard from docs alone
 
 ## Phase 1 — Frontend MVP
+
+### Phase 1A — Frontend shell (in progress)
+**Goals:** stand up the app skeleton, marketing landing, and tool shell with no preview logic.
+**Deliverables:**
+- Next.js + TypeScript + Tailwind scaffold (App Router, `src/` layout)
+- SEO-ready root layout and metadata
+- Marketing landing page at `/` (hero, features, CTA)
+- Tool shell page at `/app` (fixed 64px header, URL input placeholder, device toolbar placeholder, preview workspace empty state)
+- Shared `SiteHeader`, `HeroSection`, `ToolShell` components
+- `lib/constants.ts` with site + route constants
+- Light theme only
+
+**Acceptance criteria:**
+- `npm run lint` and `npm run build` both succeed cleanly
+- `/` renders the SEO landing page
+- `/app` renders the tool shell with all placeholders, no functional iframe yet
+- No backend, auth, or database
+
+### Phase 1B — Preview engine
 **Goals:** ship the core multi-device preview experience.
 **Deliverables:**
-- Stack chosen and scaffolded
-- URL input with validation
-- Device preset registry (small curated set)
-- Preview workspace rendering all active presets in iframes
-- Empty / loading / error states
-- Basic responsive layout for the tool itself
+- URL input with validation (public `http(s)`, reject localhost / private ranges)
+- Device preset registry (small curated set; see ARCHITECTURE §3)
+- Preview workspace rendering all active presets in iframes (multi-column grid)
+- Empty / loading / error states (including non-embeddable fallback)
+- Per-frame and global reload
 
 **Acceptance criteria:**
 - A user can paste a public URL and see it across all presets within 5 seconds
