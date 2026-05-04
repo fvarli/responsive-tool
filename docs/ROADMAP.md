@@ -1,0 +1,71 @@
+# Roadmap
+
+> Purpose: phased plan from foundation to SaaS.
+
+## Phase 0 — Foundation
+**Goals:** lock product positioning, scope, and technical approach before code.
+**Deliverables:**
+- This documentation set (`README.md`, `docs/*`)
+- Initial git repository
+
+**Acceptance criteria:**
+- All planning docs committed
+- No app code present
+- A new contributor can onboard from docs alone
+
+## Phase 1 — Frontend MVP
+**Goals:** ship the core multi-device preview experience.
+**Deliverables:**
+- Stack chosen and scaffolded
+- URL input with validation
+- Device preset registry (small curated set)
+- Preview workspace rendering all active presets in iframes
+- Empty / loading / error states
+- Basic responsive layout for the tool itself
+
+**Acceptance criteria:**
+- A user can paste a public URL and see it across all presets within 5 seconds
+- Sites that refuse embedding show a clear, actionable error state
+- Works in the latest two stable Chromium versions
+- No backend dependency
+
+## Phase 2 — QA Features
+**Goals:** make the tool useful for repeated, real QA work.
+**Deliverables:**
+- User-defined custom presets
+- Per-frame and global reload
+- URL history (session-scoped, no persistence yet)
+- Keyboard shortcuts for common actions
+- Polished error messaging (mixed content, X-Frame-Options, invalid URL, network)
+
+**Acceptance criteria:**
+- A QA user can run a multi-URL sweep without page reloads
+- Custom presets persist for the session
+- All known failure modes have distinct, actionable error states
+
+## Phase 3 — Screenshots / Reports
+**Goals:** turn the preview into an exportable artifact.
+**Deliverables:**
+- Backend service for headless screenshot capture
+- Per-device screenshot export (PNG)
+- Combined report export (PDF or single composite image)
+- Rate limiting on the capture endpoint
+
+**Acceptance criteria:**
+- A user can export all active frames as a single report
+- The capture endpoint is rate-limited and survives basic abuse
+- Exports match the in-app preview within reasonable tolerance
+
+## Phase 4 — SaaS Features
+**Goals:** turn the tool into a product with accounts and persistence.
+**Deliverables:**
+- User accounts (sign-in)
+- Saved projects / URL sets
+- Share links for previews and reports
+- Tiered plans (free / paid)
+- Basic billing integration
+
+**Acceptance criteria:**
+- A signed-in user can save and revisit projects
+- Share links render the same preview state for any visitor
+- Billing flow is reliable end-to-end on a sandbox account
