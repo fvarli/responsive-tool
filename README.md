@@ -19,7 +19,7 @@ Paste a public URL, see it rendered simultaneously inside a set of device-sized 
 - shadcn/ui-compatible structure (no UI components installed yet)
 
 ## Status
-**Phase 1C — Polish complete.** Builds on the Phase 1B preview engine with UX polish (elevated control band, inline-SVG icon registry, redesigned device-frame title bar with always-visible Open-in-new-tab, scale pill + dashed border on scaled frames, three-bar skeleton loader), URL input affordance (clear button, example chip, auto-prepend `https://` for bare hostnames, action-oriented validation copy), device toolbar usability (counter, dimensions on chips, Reset), and a richer landing page (How it works, Use cases, FAQ) with `WebApplication` JSON-LD. See `docs/ROADMAP.md` for the phase plan, `docs/ARCHITECTURE.md` for technical details, and `docs/QA_CHECKLIST.md` for the manual smoke test.
+**Phase 2A — Recent URLs + localhost dev-mode bypass complete.** Builds on the polished Phase 1C MVP with persistent recent-URL memory (localStorage, 20 entries, combobox dropdown with full keyboard nav) and a scoped localhost relaxation: when Responsive Tool is running locally (`localhost`/`127.0.0.1`/`*.local`), the public-only URL gate steps aside so you can preview your own dev servers. Hosted instances still reject those URLs and point you at `docs/LOCAL_DEV.md`. See `docs/ROADMAP.md` for the phase plan, `docs/ARCHITECTURE.md` for the storage layer (§10), `docs/UX_SPEC.md` for the dropdown spec, and `docs/QA_CHECKLIST.md` for the manual smoke test.
 
 ## Development
 
@@ -47,7 +47,8 @@ src/
       FaqSection.tsx
     tool/
       ToolShell.tsx          # client island with state
-      UrlInput.tsx
+      UrlInput.tsx           # combobox-pattern input + recent-URLs dropdown
+      UrlHistoryDropdown.tsx
       DeviceToolbar.tsx
       PreviewWorkspace.tsx
       DeviceFrame.tsx        # title bar + scaled iframe
@@ -55,9 +56,11 @@ src/
   lib/
     constants.ts             # SITE, ROUTES, sizing, EXAMPLE_URL, SITE_URL
     devices.ts               # Device type + DEVICES registry
-    urlValidation.ts         # public-URL validator (pre-normalize + auto-prepend)
+    recentUrls.ts            # localStorage-backed recent URLs (cap 20)
+    urlValidation.ts         # public-URL validator (pre-normalize + auto-prepend + env-aware)
 docs/                    # product foundation (do not delete)
   QA_CHECKLIST.md        # manual smoke test
+  LOCAL_DEV.md           # how to self-host for localhost previews
 ```
 
 ## QA

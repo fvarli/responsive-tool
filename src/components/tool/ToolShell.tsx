@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { DEFAULT_ACTIVE_DEVICE_IDS } from "@/lib/devices";
-import { validateUrl } from "@/lib/urlValidation";
+import { recordRecentUrl } from "@/lib/recentUrls";
+import { validateUrlForCurrentEnvironment } from "@/lib/urlValidation";
 import { DeviceToolbar } from "./DeviceToolbar";
 import { PreviewWorkspace } from "./PreviewWorkspace";
 import { UrlInput } from "./UrlInput";
@@ -25,7 +26,7 @@ export function ToolShell() {
 
   const handleSubmit = (override?: string) => {
     const candidate = override ?? draftUrl;
-    const result = validateUrl(candidate);
+    const result = validateUrlForCurrentEnvironment(candidate);
     if (!result.ok) {
       setValidationError(result.error);
       return;
@@ -37,6 +38,8 @@ export function ToolShell() {
     }
     // Bump nonce so resubmitting the same URL still triggers a reload.
     setReloadNonce((n) => n + 1);
+    // Persist; the dropdown reads localStorage fresh each time it opens.
+    recordRecentUrl(result.url);
   };
 
   const handleToggleDevice = (id: string) => {

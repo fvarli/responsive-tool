@@ -2,6 +2,11 @@ export type ValidationResult =
   | { ok: true; url: string }
   | { ok: false; error: string };
 
+export type ValidationOptions = {
+  allowPrivate?: boolean;
+  privateRejectionSuffix?: string;
+};
+
 const RFC1918_PATTERNS: readonly RegExp[] = [
   /^10\./,
   /^192\.168\./,
@@ -33,7 +38,16 @@ function preNormalize(input: string): string {
   return s;
 }
 
-export function validateUrl(input: string): ValidationResult {
+export function isToolRunningLocally(): boolean {
+  if (typeof window === "undefined") return false;
+  const h = window.location.hostname;
+  return h === "localhost" || h === "127.0.0.1" || h.endsWith(".local");
+}
+
+export function validateUrl(
+  input: string,
+  opts?: ValidationOptions,
+): ValidationResult {
   const normalized = preNormalize(input);
 
   if (!normalized) {
@@ -65,37 +79,51 @@ export function validateUrl(input: string): ValidationResult {
       ? rawHost.slice(1, -1)
       : rawHost;
 
-  if (EXACT_PRIVATE_HOSTS.includes(hostname)) {
-    return {
+  if (!opts?.allowPrivate) {
+    const privateRejection = (error: string): ValidationResult => ({
       ok: false,
-      error:
+      error: opts?.privateRejectionSuffix
+        ? `${error} ${opts.privateRejectionSuffix}`
+        : error,
+    });
+
+    if (EXACT_PRIVATE_HOSTS.includes(hostname)) {
+      return privateRejection(
         "Localhost and loopback addresses can't be embedded. Deploy to a public URL first.",
-    };
-  }
+      );
+    }
 
-  if (hostname.endsWith(".local")) {
-    return {
-      ok: false,
-      error: ".local domains can't be embedded. Deploy to a public URL first.",
-    };
-  }
+    if (hostname.endsWith(".local")) {
+      return privateRejection(
+        ".local domains can't be embedded. Deploy to a public URL first.",
+      );
+    }
 
-  // Link-local: IPv4 169.254.0.0/16 and IPv6 fe80::/10.
-  if (/^169\.254\./.test(hostname) || hostname.startsWith("fe80:")) {
-    return {
-      ok: false,
-      error:
+    // Link-local: IPv4 169.254.0.0/16 and IPv6 fe80::/10.
+    if (/^169\.254\./.test(hostname) || hostname.startsWith("fe80:")) {
+      return privateRejection(
         "Link-local addresses can't be embedded. Deploy to a public URL first.",
-    };
-  }
+      );
+    }
 
-  if (RFC1918_PATTERNS.some((re) => re.test(hostname))) {
-    return {
-      ok: false,
-      error:
+    if (RFC1918_PATTERNS.some((re) => re.test(hostname))) {
+      return privateRejection(
         "Private network addresses can't be embedded. Deploy to a public URL first.",
-    };
+      );
+    }
   }
 
   return { ok: true, url: parsed.toString() };
+}
+
+export function validateUrlForCurrentEnvironment(
+  input: string,
+): ValidationResult {
+  const allowPrivate = isToolRunningLocally();
+  return validateUrl(input, {
+    allowPrivate,
+    privateRejectionSuffix: allowPrivate
+      ? undefined
+      : "To preview localhost, run Responsive Tool locally — see docs/LOCAL_DEV.md.",
+  });
 }

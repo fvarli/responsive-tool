@@ -203,9 +203,26 @@ When the error overlay does appear (network timeout / `onError`), it shows:
 ## 9. Known Limitations
 - **Cannot detect** sites that refuse iframe embedding (X-Frame-Options / CSP frame-ancestors); they appear as the browser's refusal page inside an otherwise "loaded" frame. The user mitigates via "Open in new tab" — see §7
 - Cannot preview behind-auth content
-- Cannot preview localhost / dev URLs (out of scope)
+- Cannot preview localhost / dev URLs from a hosted instance — those are only previewable when the tool is running locally (see §6 URL validation, `docs/LOCAL_DEV.md`)
 - Cannot run real device engines — frames are real-sized iframes inside the desktop browser, not actual mobile rendering
 - Cannot measure performance or capture network logs
 - Cannot bypass CORS, X-Frame-Options, or CSP frame-ancestors
 - Cannot synchronize scrolling across frames in MVP
-- No user-configurable zoom in MVP — scale is auto-computed only (deferred to Phase 2)
+- No user-configurable zoom in MVP — scale is auto-computed only (deferred to Phase 2C)
+
+## 10. Browser Storage Layer
+All persistent state (recent URLs in 2A, custom devices in 2B, etc.) lives in `localStorage`. There is no backend, no cookies, no IndexedDB. Each piece of state is owned by a small pure module under `src/lib/` whose API is the only sanctioned read/write path.
+
+### Conventions
+- **Versioned keys.** Each storage key embeds a version: `responsive-tool:<feature>:v<n>` (e.g., `responsive-tool:recent-urls:v1`). When the schema changes, bump `n` and treat older versions as missing rather than attempting in-place migration.
+- **Schema shape.** Every value is a JSON object with at least `{ version: <n>, ... }`. The version field is checked on read; mismatches → fall back to defaults.
+- **Graceful fallback.** Every read is wrapped in `try/catch`; parse failures, quota errors, and disabled storage all silently fall back to defaults. No telemetry — this is local UX state, not a metric.
+- **No SSR access.** Modules guard with `typeof window === "undefined"` before touching `localStorage`. Initial server render assumes empty defaults; values populate after hydration.
+- **No cross-tab sync in MVP.** Changes in one tab are not propagated to others until reload. Documented in QA_CHECKLIST as a known limitation; revisit in a later phase if it becomes a real pain point.
+
+### Current keys
+| Key | Owner | Shape |
+|---|---|---|
+| `responsive-tool:recent-urls:v1` | `src/lib/recentUrls.ts` | `{ version: 1, entries: { url: string, lastUsedAt: number }[] }` (cap 20) |
+
+Future phases (2B custom devices, 2D share-link guest devices) will add additional keys following the same conventions.

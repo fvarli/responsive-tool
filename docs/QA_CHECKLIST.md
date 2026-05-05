@@ -5,19 +5,45 @@
 Use it like a smoke test: tick each item against `npm run dev` (default `http://localhost:3000`) in the latest stable Chromium. Note any divergence.
 
 ## URL validation (`/app`)
+
+### Hosted-mode rejections (run via `npm run build && npm run start` or with the tool deployed at any non-localhost host)
 - [ ] Empty submit → "Enter a URL to preview."
 - [ ] `not a url` → "That URL doesn't look right…"
 - [ ] `ftp://example.com` → "Only http:// and https:// URLs can be previewed."
 - [ ] `javascript:alert(1)` → same scheme rejection
-- [ ] `localhost`, `localhost:3000`, `http://localhost` → localhost rejection
-- [ ] `127.0.0.1`, `0.0.0.0`, `::1` → loopback rejection
-- [ ] `192.168.1.1`, `10.0.0.1`, `172.20.0.1` → private-range rejection
-- [ ] `169.254.1.1`, `https://[fe80::1]` → link-local rejection
-- [ ] `mysite.local` → `.local` rejection
+- [ ] `localhost`, `localhost:3000`, `http://localhost` → localhost rejection **+** appended "To preview localhost, run Responsive Tool locally — see docs/LOCAL_DEV.md."
+- [ ] `127.0.0.1`, `0.0.0.0`, `::1` → loopback rejection + the same appended sentence
+- [ ] `192.168.1.1`, `10.0.0.1`, `172.20.0.1` → private-range rejection + the same appended sentence
+- [ ] `169.254.1.1`, `https://[fe80::1]` → link-local rejection + the same appended sentence
+- [ ] `mysite.local` → `.local` rejection + the same appended sentence
+
+### Pre-normalization (both modes)
 - [ ] `example.com` (no scheme) → auto-prepended to `https://example.com` and previewed
 - [ ] Pasted URL with leading/trailing whitespace or stray tabs → trimmed and previewed
 - [ ] Clear button (×) appears when input has text; clicking it empties + dismisses any error
 - [ ] Example chip ("Try https://example.com") appears only when input is empty and no error; clicking it submits
+
+### Local-dev mode (run via `npm run dev`; the tool is at `http://localhost:3000`)
+- [ ] An info line under the URL input reads "Localhost previews are enabled because Responsive Tool is running locally."
+- [ ] `http://localhost:3000` → accepted; iframe loads (or fails per usual iframe rules)
+- [ ] `localhost:3000` → auto-prepended to `https://localhost:3000`; accepted by validation, but iframe likely fails because most dev servers serve `http`. **Tip:** type `http://localhost:3000` explicitly for dev-server previews.
+- [ ] `127.0.0.1`, `192.168.1.1`, `10.0.0.1`, `mysite.local`, `169.254.1.1` → all accepted by validation in local-dev mode (iframe behavior varies)
+
+## Recent URLs dropdown
+- [ ] Chevron (▾) is visible at the right of the URL input
+- [ ] Clicking the chevron opens the dropdown; clicking again closes it
+- [ ] `↓` while focused on the empty input opens the dropdown and highlights the first row
+- [ ] `↑`/`↓` while open move the highlight; `Enter` selects (fills input + submits + closes); `Esc` closes; `Tab` closes
+- [ ] Click outside the dropdown closes it
+- [ ] Typing in the input closes the dropdown
+- [ ] Successful submit pushes the URL to the top of the list (most recent first)
+- [ ] Re-submitting an existing URL dedupes (no duplicate row; moves to top)
+- [ ] After 21 distinct submits, the oldest entry has been dropped (cap at 20)
+- [ ] Each row shows the truncated URL and a relative timestamp ("just now", "3 min ago", "2 hr ago", "1 day ago")
+- [ ] Empty state shows "No recent URLs yet."
+- [ ] `Clear history` empties the list and shows the empty state; reload confirms persistence is gone
+- [ ] Recent URLs survive a page reload (persisted to `localStorage` under key `responsive-tool:recent-urls:v1`)
+- [ ] (Known limitation, no fix needed) Two open tabs do not see each other's recent URLs until a tab is reloaded
 
 ## Happy path
 - [ ] `https://example.com` renders 4 frames: iPhone SE, iPhone 14 Pro, iPad, Desktop 1280
@@ -58,11 +84,13 @@ Use it like a smoke test: tick each item against `npm run dev` (default `http://
 - [ ] View source: a single `<script type="application/ld+json">` is present with `WebApplication` schema
 
 ## Accessibility
-- [ ] Tab order on `/app`: URL input → Clear button (when present) → Preview → device chips → Reset → frame controls (Open / Reload)
+- [ ] Tab order on `/app`: URL input → Clear button (when present) → Recent-URLs chevron → Preview → device chips → Reset → frame controls (Open / Reload)
 - [ ] Visible focus rings on all interactive elements
 - [ ] Validation errors announce via `role="alert"`
 - [ ] Loading skeletons announce via `aria-live="polite"`
 - [ ] Scaled-frame pill is described to assistive tech via `aria-describedby`
+- [ ] URL input has `role="combobox"` with `aria-expanded`/`aria-controls`/`aria-activedescendant` while the recent-URLs dropdown is open
+- [ ] Recent-URLs list has `role="listbox"`; each row has `role="option"` with `aria-selected`
 
 ## Responsive (the tool itself)
 - [ ] At 1280px viewport: input + toolbar fit on one row each; workspace usable

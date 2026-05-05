@@ -36,6 +36,20 @@
 - No backend, auth, or database
 
 ### Phase 1B — Preview engine ✅
+**Goals:** ship the core multi-device preview experience.
+**Deliverables:**
+- URL input with validation (public `http(s)`, reject localhost / private ranges)
+- Device preset registry (small curated set; see ARCHITECTURE §3)
+- Preview workspace rendering all active devices in iframes (responsive multi-column preview layout, flex-wrap)
+- Per-frame viewport scaling so wide devices fit narrow viewports (CSS transform; see ARCHITECTURE §5.5)
+- Empty / loading / error states with 10s timeout
+- Per-frame reload
+
+**Acceptance criteria:**
+- A user can paste a public URL and see it across all presets within 5 seconds
+- Sites that refuse embedding show a clear, actionable error state
+- Works in the latest two stable Chromium versions
+- No backend dependency
 
 ### Phase 1C — Polish ✅
 **Goals:** turn the working MVP into a more professional product experience without adding new features.
@@ -54,34 +68,47 @@
 - Every item in `docs/QA_CHECKLIST.md` is tickable (or has a documented deferral)
 - No new dependencies in `package.json`
 - Phase 1B behavior is preserved: device list, validation rules (plus new auto-prepend), iframe sandbox, scale formula, state machine, sync-scroll-not-implemented all unchanged
-**Goals:** ship the core multi-device preview experience.
+
+## Phase 2 — QA Companion
+**Goals:** make the tool useful for repeated, real QA work without crossing into backend territory. Sub-phased by ascending risk.
+
+### Phase 2A — Recent URLs + localhost dev-mode bypass ✅
+**Goals:** persistent recent-URL memory and a scoped localhost relaxation when the tool itself is running locally. Proves the localStorage pattern that 2B will reuse.
 **Deliverables:**
-- URL input with validation (public `http(s)`, reject localhost / private ranges)
-- Device preset registry (small curated set; see ARCHITECTURE §3)
-- Preview workspace rendering all active devices in iframes (responsive multi-column preview layout, flex-wrap)
-- Per-frame viewport scaling so wide devices fit narrow viewports (CSS transform; see ARCHITECTURE §5.5)
-- Empty / loading / error states with 10s timeout
-- Per-frame reload
+- `src/lib/recentUrls.ts` — versioned localStorage wrapper (`responsive-tool:recent-urls:v1`)
+- `src/components/tool/UrlHistoryDropdown.tsx` — combobox-pattern dropdown anchored to the URL input
+- Refactored `src/lib/urlValidation.ts` — options-aware (`allowPrivate`, `privateRejectionSuffix`); new `validateUrlForCurrentEnvironment` wrapper + `isToolRunningLocally` detector
+- `src/components/tool/UrlInput.tsx` — chevron + dropdown wiring + keyboard nav + local-dev info line
+- `src/components/tool/ToolShell.tsx` — env-aware validator + record-recent on submit
+- `docs/LOCAL_DEV.md` — short self-host guide
+- `docs/ARCHITECTURE.md §10` — Browser Storage Layer conventions
 
 **Acceptance criteria:**
-- A user can paste a public URL and see it across all presets within 5 seconds
-- Sites that refuse embedding show a clear, actionable error state
-- Works in the latest two stable Chromium versions
-- No backend dependency
+- `npm run lint` + `npm run build` pass clean
+- Recent URLs persist across reload, dedupe by exact URL, capped at 20
+- Localhost / private / `.local` URLs accepted in local-dev mode, rejected in hosted mode (with a one-line addendum pointing at `docs/LOCAL_DEV.md`)
+- No new dependencies, no architectural change to the device pipeline
 
-## Phase 2 — QA Features
-**Goals:** make the tool useful for repeated, real QA work.
-**Deliverables:**
-- User-defined custom presets
-- Per-frame and global reload
-- URL history (session-scoped, no persistence yet)
-- Keyboard shortcuts for common actions
-- Polished error messaging (mixed content, X-Frame-Options, invalid URL, network)
+### Phase 2B — Custom device sizes (planned)
+**Goals:** let users add their own device presets alongside the four built-ins.
+**Deliverables (planned):**
+- CRUD popover anchored to a `+ Custom` chip in the toolbar
+- localStorage-backed registry merged with built-ins at read time
+- `Device.source: "builtin" | "custom"` discriminator; `Device` IDs prefixed `custom:` for customs
 
-**Acceptance criteria:**
-- A QA user can run a multi-URL sweep without page reloads
-- Custom presets persist for the session
-- All known failure modes have distinct, actionable error states
+### Phase 2C — Manual zoom controls (planned)
+**Goals:** let users override the auto-fit scale per-frame.
+**Deliverables (planned):**
+- Per-frame zoom controls (−/+, percentage label, Fit preset)
+- Keyboard shortcuts (`Ctrl/Cmd =/-/0`) when a frame has focus
+- `effectiveScale = userZoom ?? autoFit(...)` derivation; outer container math generalised for `scale > 1`
+
+### Phase 2D — Share links (planned)
+**Goals:** capture preview state in a copyable URL so users can share a session without a screenshot.
+**Deliverables (planned):**
+- `/app?url=...&devices=...&zoom=...` query-param state
+- "Copy share link" affordance
+- Explicit decision to defer true screenshot/PDF export to Phase 3
 
 ## Phase 3 — Screenshots / Reports
 **Goals:** turn the preview into an exportable artifact.

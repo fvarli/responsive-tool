@@ -37,11 +37,28 @@ A vertical stack:
 - Placeholder: `Paste a public URL (https://example.com)`
 - Submit on Enter or via "Preview" button to the right
 - **Clear button** (×) appears inside the input on the right when there is any text
+- **Recent-URLs chevron** (▾) sits at the far right of the input, always visible; clicking it toggles the recent-URLs dropdown (see below)
 - **Auto-prepend `https://`**: if the user types a bare hostname like `example.com`, validation prepends `https://` before parsing — so most reasonable inputs just work
 - **Pre-normalization**: leading/trailing whitespace, control characters, and stray internal whitespace are stripped before validation
 - Inline validation: invalid scheme, localhost, private ranges, `.local`, empty, malformed → action-oriented red helper text below the input (one line each)
 - **Example chip** (`Try https://example.com`) appears below the input only when it is empty and no error is showing; clicking it fills the input and submits
-- Recent URLs: dropdown chevron on the right shows the current session's history (Phase 2)
+- **Local-dev info line** appears under the input (or under the example chip / error) when Responsive Tool is running locally — single short line, neutral colour: "Localhost previews are enabled because Responsive Tool is running locally."
+
+### Recent URLs dropdown
+- Floating list anchored to the input's left/right edges, opens below the input
+- Each row shows the URL (truncated, full URL in `title`) and a relative timestamp ("3 min ago")
+- Footer has a privacy note ("Recent URLs are saved locally in your browser.") and a `Clear history` button (disabled when empty)
+- Empty state: "No recent URLs yet."
+- ARIA: input has `role="combobox"` with `aria-expanded`, `aria-controls`, `aria-activedescendant`; list is `role="listbox"`; rows are `role="option"` with `aria-selected`
+- Keyboard map (focus stays on input; rows highlight via `aria-activedescendant`):
+  - `↓` from focused input → opens dropdown, first row highlighted
+  - `↑`/`↓` while open → move highlight
+  - `Enter` while open → fills input + submits with the highlighted URL
+  - `Esc` while open → closes dropdown, focus stays on input
+  - `Tab` → closes dropdown and follows normal tab order
+  - Click outside → closes dropdown
+  - Typing in the input → closes dropdown (no in-list filter in MVP)
+- Persistence: localStorage, capped at 20 entries, deduped by exact URL, most recent first
 
 ### Validation copy (canonical)
 | Case | Copy |
@@ -53,6 +70,10 @@ A vertical stack:
 | `.local` | .local domains can't be embedded. Deploy to a public URL first. |
 | link-local (IPv4 169.254/16, IPv6 fe80::/10) | Link-local addresses can't be embedded. Deploy to a public URL first. |
 | RFC1918 | Private network addresses can't be embedded. Deploy to a public URL first. |
+
+When Responsive Tool is running locally (hostname `localhost` / `127.0.0.1` / `*.local`), the localhost / `.local` / link-local / RFC1918 rejections are skipped — those URLs are accepted and previewed. The four other rows still apply.
+
+When the tool is running hosted (any other hostname), each of the four private-class rejections is followed by a single appended sentence: "To preview localhost, run Responsive Tool locally — see `docs/LOCAL_DEV.md`."
 
 ## Device Toolbar
 - Horizontal row of toggleable device chips, grouped by category (mobile / tablet / desktop)
