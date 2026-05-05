@@ -16,6 +16,8 @@ type UrlInputProps = {
   onDraftChange: (value: string) => void;
   onSubmit: (override?: string) => void;
   validationError: string | null;
+  shareNotice?: string | null;
+  onDismissShareNotice?: () => void;
 };
 
 const SUBSCRIBE_NOOP = () => () => {};
@@ -27,6 +29,8 @@ export function UrlInput({
   onDraftChange,
   onSubmit,
   validationError,
+  shareNotice,
+  onDismissShareNotice,
 }: UrlInputProps) {
   const hasValue = draftUrl.length > 0;
 
@@ -216,6 +220,21 @@ export function UrlInput({
           <p className="mt-1 text-[11px] text-neutral-500">
             Localhost previews are enabled because Responsive Tool is running
             locally.
+          </p>
+        )}
+        {shareNotice && (
+          <p className="mt-1 flex items-center gap-2 text-[11px] text-amber-700">
+            <span className="flex-1">{shareNotice}</span>
+            {onDismissShareNotice && (
+              <button
+                type="button"
+                onClick={onDismissShareNotice}
+                aria-label="Dismiss share-link notice"
+                className="inline-flex h-4 w-4 items-center justify-center rounded text-amber-700 hover:bg-amber-100"
+              >
+                <Icon name="x" size={10} />
+              </button>
+            )}
           </p>
         )}
       </div>

@@ -101,6 +101,29 @@ When the tool is running hosted (any other hostname), each of the four private-c
 - ARIA: panel is `role="dialog"` with `aria-labelledby`; first field auto-focused on open; `Esc` / Cancel / click-outside closes without saving
 - On successful save: popover closes; the new device appears in its category group **and is automatically toggled on** so the user sees an immediate frame
 
+### Guest custom chips (Phase 2D — from share links)
+When a recipient opens a share link, sender's custom devices appear in the toolbar as **guest** custom chips. They look the same as a persistent custom but are **read-only**:
+- Two badges: `Custom` (white-on-neutral) and `Guest` (amber, distinct from Custom)
+- **No `×` delete button** — the recipient cannot delete the sender's devices
+- **Not** written to the recipient's `responsive-tool:custom-devices:v1` localStorage
+- Toggle-on/off behaves identically to other chips
+- Disappear if the recipient reloads `/app` without the `?s=...` param
+
+If the recipient already has a persistent custom with the same ID, the persistent version is used; the guest is dropped silently.
+
+### Copy share link button
+- Lives at the far right of the device toolbar (after `Reset`, in the same `ml-auto` group), styled as a primary dark button with a chain icon
+- Disabled with the tooltip "Submit a URL first" when no URL has been previewed
+- Click action:
+  - Builds a share URL from the current state (URL, active devices, customs needed for those active devices, manual zooms)
+  - Refuses to copy if the encoded URL exceeds 2 KB ("This session is too large to share as a link.")
+  - On success, the button label transiently flips to "Copied!" for ~1.5 s
+- A small `info` icon next to the button carries the privacy tooltip "Share links include the URL you're previewing — don't post publicly if it has tokens."
+
+### Share-link recipient hints
+- A small amber notice line appears under the URL input when the share link references device IDs the recipient cannot resolve: "Some devices from the shared link are no longer available." Dismissible via an `×` on the line. Auto-clears the moment the user types into the URL input.
+- If the share link's URL is rejected by the recipient's environment (e.g., a hosted instance receiving a localhost URL), the existing rejection copy with the `docs/LOCAL_DEV.md` pointer is shown — same as a manual paste — with the URL bar pre-filled so the recipient can see what was attempted.
+
 ## Preview Grid
 The preview area is a **responsive multi-column preview layout**.
 

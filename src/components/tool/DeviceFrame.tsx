@@ -16,6 +16,8 @@ type DeviceFrameProps = {
   url: string;
   reloadNonce: number;
   availableWidth: number;
+  initialUserZoom?: number | null;
+  onZoomChange?: (deviceId: string, scale: number | null) => void;
 };
 
 type FrameState = "loading" | "loaded" | "error";
@@ -32,10 +34,14 @@ export function DeviceFrame({
   url,
   reloadNonce,
   availableWidth,
+  initialUserZoom,
+  onZoomChange,
 }: DeviceFrameProps) {
   const [localNonce, setLocalNonce] = useState(0);
   const [state, setState] = useState<FrameState>("loading");
-  const [userZoom, setUserZoom] = useState<number | null>(null);
+  const [userZoom, setUserZoom] = useState<number | null>(
+    initialUserZoom !== undefined ? initialUserZoom : null,
+  );
 
   const frameKey = `${reloadNonce}:${localNonce}:${url}`;
 
@@ -60,8 +66,7 @@ export function DeviceFrame({
   const onError = () => setState("error");
   const retry = () => setLocalNonce((n) => n + 1);
 
-  // Auto-fit scale, derived from availableWidth + device.width.
-  // While availableWidth is unmeasured (0), default to 1 so the frame is visible.
+  // Auto-fit scale; default 1 while availableWidth is unmeasured.
   const autoScale =
     availableWidth > 0 ? Math.min(1, availableWidth / device.width) : 1;
   const effectiveScale = userZoom ?? autoScale;
@@ -71,12 +76,16 @@ export function DeviceFrame({
   const scaledWidth = Math.max(1, Math.round(device.width * effectiveScale));
   const scaledHeight = Math.max(1, Math.round(device.height * effectiveScale));
 
-  const zoomIn = () =>
-    setUserZoom((z) => clampZoom((z ?? autoScale) + ZOOM_STEP));
+  const updateZoom = (next: number | null) => {
+    setUserZoom(next);
+    onZoomChange?.(device.id, next);
+  };
+
+  const zoomIn = () => updateZoom(clampZoom((userZoom ?? autoScale) + ZOOM_STEP));
   const zoomOut = () =>
-    setUserZoom((z) => clampZoom((z ?? autoScale) - ZOOM_STEP));
-  const setZoom = (n: number) => setUserZoom(clampZoom(n));
-  const resetZoom = () => setUserZoom(null);
+    updateZoom(clampZoom((userZoom ?? autoScale) - ZOOM_STEP));
+  const setZoom = (n: number) => updateZoom(clampZoom(n));
+  const resetZoom = () => updateZoom(null);
 
   const handleArticleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (!(e.metaKey || e.ctrlKey)) return;

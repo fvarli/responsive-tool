@@ -29,6 +29,48 @@ Use it like a smoke test: tick each item against `npm run dev` (default `http://
 - [ ] `localhost:3000` → auto-prepended to `https://localhost:3000`; accepted by validation, but iframe likely fails because most dev servers serve `http`. **Tip:** type `http://localhost:3000` explicitly for dev-server previews.
 - [ ] `127.0.0.1`, `192.168.1.1`, `10.0.0.1`, `mysite.local`, `169.254.1.1` → all accepted by validation in local-dev mode (iframe behavior varies)
 
+## Share links
+
+### Copy
+- [ ] The Copy share link button is disabled when no URL has been submitted; tooltip reads "Submit a URL first"
+- [ ] After submitting any URL, the button enables
+- [ ] Clicking it copies a URL of the form `<origin>/app?s=...` to the clipboard
+- [ ] The button label transiently flips to "Copied!" for ~1.5s, then reverts
+- [ ] An `info` icon next to the button shows the privacy tooltip on hover
+- [ ] An over-large session (e.g., many active customs / many zooms) refuses to copy with an inline error: "This session is too large to share as a link…"
+
+### Round-trip
+- [ ] Copy a session that has: a public URL, three active devices including one custom, the custom set to 75%, a built-in set to 200%
+- [ ] Paste the copied URL into a new private/incognito window. All four pieces of state match the sender's exactly: URL pre-filled and previewed, three active devices, custom appears with `Custom` and `Guest` badges, both zooms applied at the same percentages
+- [ ] Open DevTools → Application → localStorage in the recipient window. The persistent `responsive-tool:custom-devices:v1` and `responsive-tool:recent-urls:v1` keys are unchanged (no guest writes)
+
+### Guest devices
+- [ ] Guest custom chip shows both `Custom` and `Guest` badges
+- [ ] Guest custom chip has **no** `×` delete button
+- [ ] If recipient already has a persistent custom with the same ID, their persistent version renders (the guest is dropped silently)
+- [ ] Reloading `/app` without `?s=...` drops all guests; persistent customs remain
+
+### Stale / missing IDs
+- [ ] Hand-craft a share URL with `d` containing one valid built-in and one made-up id. The made-up id is silently filtered; the built-in renders. The amber "Some devices…" notice appears under the URL input. Clicking the `×` on the notice dismisses it.
+- [ ] Hand-craft a share URL with all unknown IDs. Recipient falls back to `DEFAULT_ACTIVE_DEVICE_IDS` and the same notice is shown.
+
+### Validation pass-through
+- [ ] On a hosted recipient (production build, non-localhost host), a share link with `u=http://localhost:3000` shows the existing localhost rejection copy + the `docs/LOCAL_DEV.md` line. The URL bar is pre-filled so the recipient sees what was attempted.
+- [ ] On a local recipient (`npm run dev`), the same share link previews successfully.
+
+### Version mismatch
+- [ ] Hand-craft a share URL with `v: 99` in the JSON. Recipient opens it; the page behaves like plain `/app` (no errors, default state, no notice).
+
+### Encoding determinism
+- [ ] Open a session, click Copy, save the URL. Open the same URL in incognito, click Copy in incognito without changing anything. Both copied URLs are byte-identical.
+
+### URL length
+- [ ] A typical session URL stays well under 1 KB
+- [ ] An edge-case session (e.g., 8+ active customs all with manual zooms) either stays under 2 KB or correctly refuses to copy with the size-error toast
+
+### Browser history (known limitation)
+- [ ] In the same tab, clicking Back/Forward through different `?s=...` URLs does NOT re-hydrate state. Reload is the workaround. (Documented; not a bug.)
+
 ## Manual zoom
 
 ### Buttons

@@ -19,7 +19,9 @@ Paste a public URL, see it rendered simultaneously inside a set of device-sized 
 - shadcn/ui-compatible structure (no UI components installed yet)
 
 ## Status
-**Phase 2C — Manual zoom controls complete.** Builds on Phase 2B with per-frame manual zoom on top of the existing auto-fit default. Each device-frame title bar has a `−` / scale-pill / `+` group; the pill opens a preset popover (50% / 75% / 100% / 150% / 200% and `Fit`). Keyboard shortcuts `Ctrl/Cmd =`, `Ctrl/Cmd -`, `Ctrl/Cmd 0` work when the frame has focus. `userZoom: number | null` is per-frame React state — `null` = auto-fit, a number = manual lock — and is **not** persisted in Phase 2C (share-link encoding is deferred to Phase 2D). Visual distinction: dark-accent pill + percent format for manual, neutral pill + decimal for auto-scaled-down. See `docs/ARCHITECTURE.md` §5.5 for the scaling math + manual override + keyboard map, `docs/UX_SPEC.md` for the title-bar layout, and `docs/QA_CHECKLIST.md` for the new "Manual zoom" smoke list.
+**Phase 2 — QA Companion complete.** Phase 2D ships shareable session links: a `Copy share link` button next to `Reset` builds a single `/app?s=<base64url>` URL that encodes the current URL, active devices, any guest custom devices needed, and per-frame manual zoom (as integer percent). Recipient hydration is one-shot client-only via `useEffect` (no `useSyncExternalStore` for this flow) and **never writes to recipient localStorage** — guest customs live in memory only and disappear if the recipient navigates to plain `/app`. URL validation runs through the existing pipeline, so a localhost URL shared to a hosted recipient is rejected with the usual `LOCAL_DEV.md` pointer. No compression, no new dependencies, 2 KB hard size cap. See `docs/ARCHITECTURE.md` §11 for the share-state contract, encoding format, and hydration flow; `docs/UX_SPEC.md` for the Copy button, guest chip rendering, and recipient hints; `docs/QA_CHECKLIST.md` for the new "Share links" smoke list.
+
+True screenshot / PDF / image export remains explicitly deferred to **Phase 3** (needs a backend + headless browser).
 
 ## Development
 
@@ -46,20 +48,22 @@ src/
       UseCasesSection.tsx
       FaqSection.tsx
     tool/
-      ToolShell.tsx          # client island with state
+      ToolShell.tsx          # client island with state + share-link hydration
       UrlInput.tsx           # combobox-pattern input + recent-URLs dropdown
       UrlHistoryDropdown.tsx
-      DeviceToolbar.tsx      # built-in + custom chips, + Custom popover trigger
+      DeviceToolbar.tsx      # built-in + custom + guest chips; +Custom; Copy share link
       CustomDevicePopover.tsx
+      CopyShareLinkButton.tsx
       PreviewWorkspace.tsx
       DeviceFrame.tsx        # title bar + scaled iframe + zoom controls
       ZoomControls.tsx       # per-frame zoom (−/+/popover)
     ui/Icon.tsx              # inline-SVG icon registry
   lib/
-    constants.ts             # SITE, ROUTES, sizing, EXAMPLE_URL, SITE_URL
+    constants.ts             # SITE, ROUTES, sizing, EXAMPLE_URL, SITE_URL, ZOOM_*
     devices.ts               # Device type + BUILTIN_DEVICES registry
     customDevices.ts         # external-store custom device registry (cap 20)
     recentUrls.ts            # localStorage-backed recent URLs (cap 20)
+    shareState.ts            # share-link encoding (?s=base64url JSON, v=1)
     urlValidation.ts         # public-URL validator (pre-normalize + auto-prepend + env-aware)
 docs/                    # product foundation (do not delete)
   QA_CHECKLIST.md        # manual smoke test

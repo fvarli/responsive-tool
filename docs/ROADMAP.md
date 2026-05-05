@@ -124,12 +124,26 @@
 - The two-layer scaling structure works for `scale > 1` (zoom in) without clipping or double scrollbars
 - No new dependencies in `package.json`
 
-### Phase 2D — Share links (planned)
+### Phase 2D — Share links ✅
 **Goals:** capture preview state in a copyable URL so users can share a session without a screenshot.
-**Deliverables (planned):**
-- `/app?url=...&devices=...&zoom=...` query-param state
-- "Copy share link" affordance
-- Explicit decision to defer true screenshot/PDF export to Phase 3
+**Deliverables:**
+- `src/lib/shareState.ts` — versioned schema (`v: 1`), single `?s=` param with base64url-encoded compact JSON, no compression. Encode/decode/validate/build helpers; integer-percent zoom storage to eliminate float round-trip drift; 2 KB hard size cap.
+- `src/components/tool/CopyShareLinkButton.tsx` — primary button + privacy info tooltip + transient "Copied!" feedback + size-error toast on overflow.
+- `ToolShell.tsx` — client-only one-shot hydration via `useEffect` + `hasHydratedShareState` flag (per Phase 2D plan correction; `useSyncExternalStore` was rejected as overkill for this route). Atomic seed of `currentUrl`, `draftUrl`, `activeDeviceIds`, `guestCustomDevices`, and the initial zoom map. Live `zoomScalesByDeviceId` aggregator (per-frame `onZoomChange` reports up).
+- `DeviceFrame.tsx` — `initialUserZoom` prop and `onZoomChange` callback. State semantics unchanged.
+- `DeviceToolbar.tsx` — guest custom chips render with `Custom` + amber `Guest` badge and **no** `×` (read-only); Copy share link button slot to the right of Reset.
+- `UrlInput.tsx` — dismissible `shareNotice` line for stale-ID feedback.
+- ARCHITECTURE §11 documents the state-boundary contract, encoding format, hydration flow, validation pass-through, conflict rules, and round-trip determinism.
+
+**Acceptance criteria:**
+- `npm run lint` + `npm run build` pass clean
+- A round-trip share link recreates the sender's state byte-for-byte (deterministic encoding)
+- Recipient localStorage is **never** written to during share-link consumption
+- Localhost / private URLs from a sender are validated against the recipient's environment with the existing rejection pipeline (no special-casing)
+- 2 KB encoded URL hard cap enforced; over-cap copies refuse with a clear error
+- No new dependencies in `package.json`
+
+## Phase 2 — QA Companion ✅
 
 ## Phase 3 — Screenshots / Reports
 **Goals:** turn the preview into an exportable artifact.

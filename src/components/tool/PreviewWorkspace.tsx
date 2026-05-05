@@ -10,6 +10,8 @@ type PreviewWorkspaceProps = {
   allDevices: readonly Device[];
   activeDeviceIds: ReadonlySet<string>;
   reloadNonce: number;
+  initialZoomScalesByDeviceId: ReadonlyMap<string, number>;
+  onZoomChange: (deviceId: string, scale: number | null) => void;
 };
 
 const DOTTED_BG = {
@@ -23,6 +25,8 @@ export function PreviewWorkspace({
   allDevices,
   activeDeviceIds,
   reloadNonce,
+  initialZoomScalesByDeviceId,
+  onZoomChange,
 }: PreviewWorkspaceProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
@@ -56,6 +60,8 @@ export function PreviewWorkspace({
                 url={url}
                 reloadNonce={reloadNonce}
                 availableWidth={availableWidth}
+                initialUserZoom={initialZoomScalesByDeviceId.get(device.id)}
+                onZoomChange={onZoomChange}
               />
             ))}
           </div>

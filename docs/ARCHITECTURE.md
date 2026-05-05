@@ -280,7 +280,87 @@ All persistent state (recent URLs in 2A, custom devices in 2B, etc.) lives in `l
 | `responsive-tool:recent-urls:v1` | `src/lib/recentUrls.ts` | `{ version: 1, entries: { url: string, lastUsedAt: number }[] }` (cap 20) |
 | `responsive-tool:custom-devices:v1` | `src/lib/customDevices.ts` | `{ version: 1, devices: Device[] }` where each `Device` has `source: "custom"` and an ID prefixed `custom:` (cap 20) |
 
-Phase 2D (share-link guest devices) will add another key following the same conventions.
+Share-link state (Phase 2D) does **not** add a localStorage key — it lives entirely in URL params. See §11.
 
 ### External store pattern (custom devices)
 Unlike `recentUrls.ts` which is read-on-demand from each consumer, `customDevices.ts` is a true external store: a module-level snapshot, a `Set<Listener>`, and a `notify()` call after every mutation. Consumers subscribe via `useSyncExternalStore(subscribeCustomDevices, getCustomDevicesSnapshot, getCustomDevicesServerSnapshot)`. This is necessary because customs are mutated from one place (the popover) and consumed in several (`ToolShell`, `DeviceToolbar`, `PreviewWorkspace`); the store guarantees all consumers re-render in lockstep when the snapshot changes.
+
+## 11. Share-link state (Phase 2D)
+A single query parameter on `/app` encodes a snapshot of the preview state so a colleague can paste a link and see the same workspace.
+
+### State boundary contract
+| Channel | Lifetime | Read | Written |
+|---|---|---|---|
+| URL params (`?s=...`) | the link | once on `/app` mount | only by user clicking Copy |
+| `responsive-tool:custom-devices:v1` (localStorage) | persistent | `customDevices.ts` snapshot | only by the user's own `+ Custom` flow |
+| `guestCustomDevices` (memory) | this page session | `ToolShell` on hydration | never written by user actions |
+
+**Critical invariant: consuming a share link never writes to the recipient's localStorage.** Guest customs live in `ToolShell.guestCustomDevices` only and disappear if the recipient navigates to plain `/app` without `?s=...`.
+
+### Encoding format
+- Single param: `s`
+- Payload: `JSON.stringify(state)` → `btoa(...)` → URL-safe (replace `+`→`-`, `/`→`_`, strip `=`)
+- No compression dependency
+- Hard size cap: **2 KB encoded URL**; Copy refuses with an actionable error above that
+- Soft target: under 1.5 KB for typical sessions
+
+### Schema (current version: 1)
+```ts
+type ShareState = {
+  v: 1;
+  u?: string;                     // preview URL
+  d?: string[];                   // active device IDs (toolbar order)
+  c?: GuestDeviceTuple[];         // guest customs referenced in d
+  z?: Record<string, number>;     // deviceId -> integer percent in [25, 200]
+};
+type GuestDeviceTuple = [
+  /* id */       string,
+  /* name */     string,
+  /* width */    number,
+  /* height */   number,
+  /* category */ "mobile" | "tablet" | "desktop",
+];
+```
+
+Notes:
+- **Zoom is integer percent**, not decimal scale, to eliminate float round-trip drift. Encode: `Math.round(scale * 100)`. Decode: `percent / 100`.
+- **Orientation is auto-derived** from the tuple (`height > width ? "portrait" : "landscape"`); not stored to save bytes.
+- `c` only carries customs whose ID is in `d` — devices the recipient actually needs to render the active workspace.
+
+### Hydration flow (client-only, after mount)
+1. `/app` mounts. ToolShell's one-shot `useEffect` (gated by `hasHydratedShareState`) reads `window.location.search` once.
+2. If no `s` param or decode/validation fails: set the flag and continue with default state. The user sees plain `/app`.
+3. If a valid `ShareState` is parsed:
+   - **Guest customs** (`state.c`) are reconstructed and placed in `guestCustomDevices` state, *filtered to those whose ID is not already in the persistent custom set* (persistent wins on collision).
+   - **Active device IDs** (`state.d`) are filtered against the merged known set (built-ins + persisted + guests). Unknown IDs are dropped silently. If the filter empties the set, fall back to `DEFAULT_ACTIVE_DEVICE_IDS` and surface a one-line `shareNotice`. If only some IDs were dropped, the same notice appears.
+   - **Initial zoom map** is populated from `state.z` (percent → scale conversion) and propagated to `DeviceFrame` instances via the `initialUserZoom` prop. The aggregator map is mirrored at the same time so a Copy immediately after hydration round-trips faithfully.
+   - **URL** (`state.u`) is pre-filled into `draftUrl`, then runs through `validateUrlForCurrentEnvironment` exactly as a user-pasted URL would. On success it becomes `currentUrl`. On failure (e.g., a localhost URL arriving at a hosted recipient) the rejection message is shown with the existing `LOCAL_DEV.md` pointer; the URL bar still shows what was attempted.
+4. The `?s=...` param is **not** stripped after hydration, so a reload re-applies the same starting state. Subsequent user actions do **not** rewrite the URL — the param is a "starting state" capsule, not a live sync.
+
+### Why client-only `useEffect` (not `useSyncExternalStore`)
+`/app` does not need SSR-perfect share state. A one-shot `useEffect` with a `hasHydratedShareState` flag is simpler, easier to reason about, and tolerates the `react-hooks/set-state-in-effect` lint rule via a scoped `eslint-disable` block with a rationale comment. The brief render-1 state (defaults) before render-2 (hydrated) is barely visible in practice and is documented as expected behaviour.
+
+### Validation pass-through
+`state.u` reuses `validateUrlForCurrentEnvironment` — there is no special path for share-link URLs. A localhost URL from a sender's local-dev session arriving at a hosted recipient is rejected with the same copy and the same `LOCAL_DEV.md` link. The URL bar remains pre-filled so the recipient sees what was attempted and can either run the tool locally or paste a different URL.
+
+### Conflict rules
+- **Custom ID collision** (sender's guest custom has the same ID as the recipient's persisted custom): persistent wins; the guest is dropped silently. Custom IDs use `crypto.randomUUID()` so collisions are vanishingly unlikely, but the behaviour is explicit.
+- **Stale device IDs** (sender's `d` references an ID the recipient cannot resolve): silently filtered. If the filter leaves the active set non-empty, no notice. If it would empty the set, fall back to defaults and surface `shareNotice`. Any partial drop also surfaces the notice.
+- **Out-of-range zoom** (`state.z` value below 25 or above 200, or non-integer): rejected at decode time; entry omitted from the state.
+
+### Round-trip determinism
+- JSON object key order is insertion-ordered; `buildShareState` always inserts in the same canonical order
+- `d` array order is preserved (toolbar order)
+- `c` tuple format is positional and stable
+- `z` percentages are integers — no float drift
+- `v` field allows future schema changes without breaking old links (mismatch → decode returns `null`, recipient sees plain `/app`)
+
+### Privacy
+- The Copy button carries an `info` icon with a hover tooltip: *"Share links include the URL you're previewing — don't post publicly if it has tokens."*
+- No automatic redaction
+- Recent URLs and persisted customs are never serialised into the share state — only what's currently active and visible to the sender
+
+### Known limitations
+- **Cross-tab share-link consumption** is not synchronised across tabs (consistent with §10's general rule)
+- **Browser history navigation** in the same session does not re-hydrate state (subscribe is no-op); reload to re-apply
+- A future polish (post-2D) could add an "Add this to my devices" action that promotes a guest custom into `customDevices` localStorage
