@@ -2,8 +2,14 @@
 
 import { useEffect, useState } from "react";
 import type { Device } from "@/lib/devices";
-import { LOAD_TIMEOUT_MS } from "@/lib/constants";
+import {
+  LOAD_TIMEOUT_MS,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  ZOOM_STEP,
+} from "@/lib/constants";
 import { Icon } from "@/components/ui/Icon";
+import { ZoomControls } from "./ZoomControls";
 
 type DeviceFrameProps = {
   device: Device;
@@ -16,6 +22,11 @@ type FrameState = "loading" | "loaded" | "error";
 
 const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups";
 
+function clampZoom(n: number): number {
+  if (Number.isNaN(n)) return ZOOM_MIN;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(n * 100) / 100));
+}
+
 export function DeviceFrame({
   device,
   url,
@@ -24,6 +35,7 @@ export function DeviceFrame({
 }: DeviceFrameProps) {
   const [localNonce, setLocalNonce] = useState(0);
   const [state, setState] = useState<FrameState>("loading");
+  const [userZoom, setUserZoom] = useState<number | null>(null);
 
   const frameKey = `${reloadNonce}:${localNonce}:${url}`;
 
@@ -48,21 +60,52 @@ export function DeviceFrame({
   const onError = () => setState("error");
   const retry = () => setLocalNonce((n) => n + 1);
 
-  // Scale: derived purely from availableWidth + device.width.
+  // Auto-fit scale, derived from availableWidth + device.width.
   // While availableWidth is unmeasured (0), default to 1 so the frame is visible.
-  const scale =
+  const autoScale =
     availableWidth > 0 ? Math.min(1, availableWidth / device.width) : 1;
-  const isScaled = scale < 1;
-  const scaledWidth = Math.max(1, Math.round(device.width * scale));
-  const scaledHeight = Math.max(1, Math.round(device.height * scale));
+  const effectiveScale = userZoom ?? autoScale;
+  const isManual = userZoom !== null;
+  const isScaledDown = effectiveScale < 1;
+
+  const scaledWidth = Math.max(1, Math.round(device.width * effectiveScale));
+  const scaledHeight = Math.max(1, Math.round(device.height * effectiveScale));
+
+  const zoomIn = () =>
+    setUserZoom((z) => clampZoom((z ?? autoScale) + ZOOM_STEP));
+  const zoomOut = () =>
+    setUserZoom((z) => clampZoom((z ?? autoScale) - ZOOM_STEP));
+  const setZoom = (n: number) => setUserZoom(clampZoom(n));
+  const resetZoom = () => setUserZoom(null);
+
+  const handleArticleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!(e.metaKey || e.ctrlKey)) return;
+    if (e.key === "=" || e.key === "+") {
+      e.preventDefault();
+      zoomIn();
+    } else if (e.key === "-" || e.key === "_") {
+      e.preventDefault();
+      zoomOut();
+    } else if (e.key === "0") {
+      e.preventDefault();
+      resetZoom();
+    }
+  };
 
   const frameDescId = `frame-desc-${device.id}`;
+  const frameDescText = isManual
+    ? `Manual zoom locked at ${Math.round(effectiveScale * 100)} percent. Reset with Control 0 or Command 0.`
+    : isScaledDown
+      ? "Visually scaled to fit. The site is rendered at true device width."
+      : "";
 
   return (
     <article
+      tabIndex={0}
+      onKeyDown={handleArticleKeyDown}
       className={[
-        "flex flex-col rounded-lg bg-white shadow-sm",
-        isScaled
+        "flex flex-col rounded-lg bg-white shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300",
+        isScaledDown
           ? "border border-dashed border-neutral-300"
           : "border border-neutral-200",
       ].join(" ")}
@@ -75,15 +118,6 @@ export function DeviceFrame({
           <span className="shrink-0 text-[11px] text-neutral-500">
             {device.width}×{device.height}
           </span>
-          {isScaled && (
-            <span
-              id={frameDescId}
-              title="Visually scaled to fit. The site is rendered at true device width."
-              className="shrink-0 rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-medium text-neutral-700"
-            >
-              {scale.toFixed(2)}×
-            </span>
-          )}
         </div>
         <div className="flex items-center gap-1">
           <a
@@ -105,20 +139,34 @@ export function DeviceFrame({
           >
             <Icon name="reload" size={14} />
           </button>
+          <ZoomControls
+            effectiveScale={effectiveScale}
+            isManual={isManual}
+            isAutoScaledDown={!isManual && isScaledDown}
+            onZoomIn={zoomIn}
+            onZoomOut={zoomOut}
+            onSetZoom={setZoom}
+            onResetZoom={resetZoom}
+          />
         </div>
       </header>
 
       <div
         className="relative overflow-hidden bg-white"
         style={{ width: scaledWidth, height: scaledHeight }}
-        aria-describedby={isScaled ? frameDescId : undefined}
+        aria-describedby={frameDescText ? frameDescId : undefined}
       >
+        {frameDescText && (
+          <span id={frameDescId} className="sr-only">
+            {frameDescText}
+          </span>
+        )}
         <div
           className="absolute left-0 top-0"
           style={{
             width: device.width,
             height: device.height,
-            transform: `scale(${scale})`,
+            transform: `scale(${effectiveScale})`,
             transformOrigin: "top left",
           }}
         >
@@ -149,9 +197,18 @@ function LoadingSkeleton() {
       aria-live="polite"
       aria-label="Loading preview"
     >
-      <div className="h-2 animate-pulse rounded bg-neutral-200" style={{ width: "60%" }} />
-      <div className="h-2 animate-pulse rounded bg-neutral-200" style={{ width: "80%" }} />
-      <div className="h-2 animate-pulse rounded bg-neutral-200" style={{ width: "40%" }} />
+      <div
+        className="h-2 animate-pulse rounded bg-neutral-200"
+        style={{ width: "60%" }}
+      />
+      <div
+        className="h-2 animate-pulse rounded bg-neutral-200"
+        style={{ width: "80%" }}
+      />
+      <div
+        className="h-2 animate-pulse rounded bg-neutral-200"
+        style={{ width: "40%" }}
+      />
     </div>
   );
 }

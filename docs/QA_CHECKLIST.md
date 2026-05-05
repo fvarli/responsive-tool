@@ -29,6 +29,51 @@ Use it like a smoke test: tick each item against `npm run dev` (default `http://
 - [ ] `localhost:3000` → auto-prepended to `https://localhost:3000`; accepted by validation, but iframe likely fails because most dev servers serve `http`. **Tip:** type `http://localhost:3000` explicitly for dev-server previews.
 - [ ] `127.0.0.1`, `192.168.1.1`, `10.0.0.1`, `mysite.local`, `169.254.1.1` → all accepted by validation in local-dev mode (iframe behavior varies)
 
+## Manual zoom
+
+### Buttons
+- [ ] Each frame's title bar shows zoom controls: `−`, scale-pill (clickable), `+`
+- [ ] `+` from auto state locks to manual at `autoScale + 10%`; pill switches to dark accent + percent format
+- [ ] `−` from auto state locks to manual at `autoScale − 10%`
+- [ ] At 200%, `+` is disabled with a tooltip "Maximum zoom (200%)"
+- [ ] At 25%, `−` is disabled with a tooltip "Minimum zoom (25%)"
+- [ ] Repeated `+` / `−` presses don't drift past two decimals (no `0.30000000000000004`)
+
+### Popover
+- [ ] Clicking the scale-pill opens a popover with presets: 50% / 75% / 100% / 150% / 200% and `Fit`
+- [ ] Each preset locks the frame at that exact scale; closes the popover; focus returns to the pill
+- [ ] `Fit` returns the frame to auto-fit; pill style switches back to neutral (or no pill)
+- [ ] When manual matches a preset, that row is visibly active in the popover
+- [ ] When auto, `Fit` is the active row
+- [ ] Esc closes the popover; focus returns to the pill button
+- [ ] Click outside the popover closes it
+
+### Keyboard
+- [ ] Click anywhere on the article (outside the iframe) → article gains focus (visible focus ring)
+- [ ] `Ctrl/Cmd =` (or `+`) zooms in; only when article has focus
+- [ ] `Ctrl/Cmd -` zooms out; only when article has focus
+- [ ] `Ctrl/Cmd 0` resets to auto-fit
+- [ ] Without article focus, the same shortcuts trigger the browser's native page zoom (we don't intercept globally)
+- [ ] Clicking inside the iframe transfers focus into the iframe; the article-scoped shortcut no longer intercepts (browser native zoom takes over). Clicking the title bar / non-iframe area returns focus to the article.
+
+### Visual distinction
+- [ ] Auto, fits at 1× → transparent/muted pill reading `100%`; solid border
+- [ ] Auto, scaled down → neutral pill with `0.NN×` (decimal); dashed border
+- [ ] Manual at 100% → dark pill with `100%`; solid border
+- [ ] Manual `< 1` → dark pill with `N%`; dashed border
+- [ ] Manual `> 1` → dark pill with `N%`; solid border (zoomed-in, not shrunk)
+
+### Persistence and survival
+- [ ] Zoom does **not** persist across page reload (Phase 2C scope)
+- [ ] Zoom **does** persist across URL submission (manual lock survives)
+- [ ] Zoom **does** persist across per-frame reload and global reload
+- [ ] Toggling the device off then on resets to auto (component unmount = fresh state)
+
+### Layout and overflow
+- [ ] At 200% on Desktop 1280, frame is much larger; workspace gains horizontal scroll if needed; the page itself does not gain a horizontal scrollbar
+- [ ] iframe's own scrollbars (if present) still work normally inside the scaled frame; no double scrollbars on the frame container
+- [ ] aria-describedby on the iframe area changes between auto-scaled and manual-zoomed copy (verify in DOM inspector or a screen reader)
+
 ## Custom devices
 
 ### Add

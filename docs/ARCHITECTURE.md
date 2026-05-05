@@ -136,12 +136,19 @@ The five steps live in a single `handleDeleteCustomDevice` in `ToolShell.tsx`; d
 
 ## 5.5 Viewport Scaling Strategy
 
-**Why:** A 1280-pixel desktop preset cannot fit on a typical 1280–1366px laptop window once browser chrome and workspace padding are subtracted. Without scaling, every session forces horizontal scrolling. We auto-fit visually while keeping the iframe semantically at true device size.
+**Why:** A 1280-pixel desktop preset cannot fit on a typical 1280–1366px laptop window once browser chrome and workspace padding are subtracted. Without scaling, every session forces horizontal scrolling. We auto-fit visually while keeping the iframe semantically at true device size. Phase 2C adds an optional manual override on top of the auto-fit default.
 
 **Formula:**
 ```
-scale = Math.min(1, availableWidth / device.width)
+autoScale       = Math.min(1, availableWidth / device.width)
+effectiveScale  = userZoom ?? autoScale
 ```
+
+`userZoom` is per-frame React state (`number | null`):
+- `null` (default) — auto-fit; `effectiveScale === autoScale`
+- `number` ∈ `[ZOOM_MIN, ZOOM_MAX]` (currently `[0.25, 2.0]`) — manual lock; `effectiveScale === userZoom` regardless of `availableWidth`
+
+`userZoom` is **not persisted** in Phase 2C (no localStorage, no URL params). It survives URL submission, per-frame reload, global reload, and workspace resize, but resets to `null` when the device is toggled off then on (component unmount → fresh state). Share-link encoding is deferred to Phase 2D.
 
 - `availableWidth` = the workspace's inner content width (its `clientWidth` minus 48px horizontal padding), measured in `PreviewWorkspace` via `ResizeObserver` and propagated to each `DeviceFrame` as a prop
 - `availableWidth` is the maximum width any single frame may visually occupy. Smaller frames render at scale 1 and lay out alongside others via `flex-wrap`; only frames wider than `availableWidth` shrink.
@@ -160,10 +167,32 @@ scale = Math.min(1, availableWidth / device.width)
 **Constraints (verified in implementation):**
 - iframe scrollbars (rendered by the embedded site itself) are unaffected
 - No double scrollbars on the frame: outer box is `overflow: hidden`; only the iframe's own internal scroll exists
-- Aspect ratio preserved; no distortion
-- No user-configurable zoom in MVP — scale is purely derived from `availableWidth + device.width` and is not persisted (deferred to Phase 2)
+- Aspect ratio preserved; no distortion (uniform scale only)
+- The two-layer math generalises to `effectiveScale > 1`: outer reserves the larger `device.* * effectiveScale` size; inner's transformed visual content fills it exactly; `overflow: hidden` clips nothing because layout box and visible box align after transform
+- When a frame's scaled size exceeds the workspace content width, the workspace's `overflow-auto` produces a horizontal scrollbar **inside the workspace** — the page itself never scrolls horizontally
 
-**SSR / first paint:** `availableWidth` initializes to 0; while 0, scale is treated as 1 so first paint shows true-size frames; the observer fires immediately after mount and updates the scale on the next render.
+**SSR / first paint:** `availableWidth` initializes to 0; while 0, `autoScale` is treated as 1 so first paint shows true-size frames; the observer fires immediately after mount and updates the scale on the next render.
+
+### Manual zoom (Phase 2C)
+Per-frame zoom controls live in the title bar (`−` / scale-pill / `+`). Clicking the pill opens a small popover with presets `50% / 75% / 100% / 150% / 200%` and a `Fit` option. Keyboard shortcuts intercepted **only when the frame article has focus**:
+
+| Key | Action |
+|---|---|
+| `Ctrl/Cmd =` (or `+`) | Zoom in by `ZOOM_STEP` |
+| `Ctrl/Cmd -` | Zoom out by `ZOOM_STEP` |
+| `Ctrl/Cmd 0` | Reset to auto-fit (`userZoom = null`) |
+
+The handler is attached to the article element (`tabIndex={0}`) so the browser's native page-zoom shortcut still works when no frame is focused. `clampZoom(n)` rounds to two decimal places to prevent floating-point drift across many `+`/`−` presses.
+
+**Visual distinction (auto vs. manual):**
+
+| State | Pill colour | Pill format | Outer border |
+|---|---|---|---|
+| Auto, fits at 1× | dimmed, transparent | `100%` (muted) | solid neutral-200 |
+| Auto, scaled down (`autoScale < 1`) | bg-neutral-200, neutral-700 | `0.NN×` (decimal) | dashed neutral-300 |
+| Manual at any value | bg-neutral-900, white | `N%` (percent) | dashed if `< 1`, solid otherwise |
+
+The decimal-vs-percent format is intentional: it reinforces the auto-vs-manual distinction beyond colour alone.
 
 ## 6. iframe Security
 

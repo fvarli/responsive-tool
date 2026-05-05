@@ -19,7 +19,7 @@ Paste a public URL, see it rendered simultaneously inside a set of device-sized 
 - shadcn/ui-compatible structure (no UI components installed yet)
 
 ## Status
-**Phase 2B — Custom device sizes complete.** Builds on Phase 2A with a user-managed custom device registry (localStorage, cap 20, name uniqueness, `100`–`4000` px bounds, instant delete with an atomic state-integrity contract). The `+ Custom` chip in the toolbar opens an inline form; saved customs render as split chips with a `Custom` badge and an `×` delete affordance. Built-ins remain immutable. `activeDeviceIds` is not persisted — each session starts with the four built-ins active. See `docs/ROADMAP.md` for the phase plan, `docs/ARCHITECTURE.md` §3 for the device model + atomic delete contract and §10 for the storage layer, and `docs/QA_CHECKLIST.md` for the manual smoke test.
+**Phase 2C — Manual zoom controls complete.** Builds on Phase 2B with per-frame manual zoom on top of the existing auto-fit default. Each device-frame title bar has a `−` / scale-pill / `+` group; the pill opens a preset popover (50% / 75% / 100% / 150% / 200% and `Fit`). Keyboard shortcuts `Ctrl/Cmd =`, `Ctrl/Cmd -`, `Ctrl/Cmd 0` work when the frame has focus. `userZoom: number | null` is per-frame React state — `null` = auto-fit, a number = manual lock — and is **not** persisted in Phase 2C (share-link encoding is deferred to Phase 2D). Visual distinction: dark-accent pill + percent format for manual, neutral pill + decimal for auto-scaled-down. See `docs/ARCHITECTURE.md` §5.5 for the scaling math + manual override + keyboard map, `docs/UX_SPEC.md` for the title-bar layout, and `docs/QA_CHECKLIST.md` for the new "Manual zoom" smoke list.
 
 ## Development
 
@@ -52,7 +52,8 @@ src/
       DeviceToolbar.tsx      # built-in + custom chips, + Custom popover trigger
       CustomDevicePopover.tsx
       PreviewWorkspace.tsx
-      DeviceFrame.tsx        # title bar + scaled iframe
+      DeviceFrame.tsx        # title bar + scaled iframe + zoom controls
+      ZoomControls.tsx       # per-frame zoom (−/+/popover)
     ui/Icon.tsx              # inline-SVG icon registry
   lib/
     constants.ts             # SITE, ROUTES, sizing, EXAMPLE_URL, SITE_URL

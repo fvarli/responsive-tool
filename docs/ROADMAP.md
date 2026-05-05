@@ -106,12 +106,23 @@
 - Built-ins remain immutable
 - No new dependencies in `package.json`
 
-### Phase 2C — Manual zoom controls (planned)
-**Goals:** let users override the auto-fit scale per-frame.
-**Deliverables (planned):**
-- Per-frame zoom controls (−/+, percentage label, Fit preset)
-- Keyboard shortcuts (`Ctrl/Cmd =/-/0`) when a frame has focus
-- `effectiveScale = userZoom ?? autoFit(...)` derivation; outer container math generalised for `scale > 1`
+### Phase 2C — Manual zoom controls ✅
+**Goals:** let users override the auto-fit scale per-frame, with the auto-fit remaining the default.
+**Deliverables:**
+- `src/components/tool/ZoomControls.tsx` — `−` / scale-pill (popover trigger) / `+` group with preset menu (50%, 75%, 100%, 150%, 200%, `Fit`)
+- `src/components/tool/DeviceFrame.tsx` — `userZoom: number | null` state; `effectiveScale = userZoom ?? autoScale` derivation; `tabIndex={0}` + article-scoped `onKeyDown` for `Ctrl/Cmd =/-/0`
+- `src/lib/constants.ts` — `ZOOM_MIN = 0.25`, `ZOOM_MAX = 2.0`, `ZOOM_STEP = 0.1`, `ZOOM_PRESETS`
+- `src/components/ui/Icon.tsx` — `minus` icon
+- Visual distinction matrix: dark accent + percent label for manual, neutral + decimal for auto-scaled-down, dimmed transparent for auto at 1×
+- `clampZoom(n)` rounds to two decimals to prevent floating-point drift over many +/− presses
+- ARCHITECTURE §5.5 extended; UX_SPEC scaled-rendering / manual-zoom subsection; QA_CHECKLIST `Manual zoom` block
+
+**Acceptance criteria:**
+- `npm run lint` + `npm run build` pass clean
+- Keyboard shortcuts only fire when the frame article has focus (verified by handler scope)
+- `userZoom` is per-frame React state, **not** persisted in Phase 2C
+- The two-layer scaling structure works for `scale > 1` (zoom in) without clipping or double scrollbars
+- No new dependencies in `package.json`
 
 ### Phase 2D — Share links (planned)
 **Goals:** capture preview state in a copyable URL so users can share a session without a screenshot.

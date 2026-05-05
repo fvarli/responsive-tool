@@ -119,11 +119,43 @@ Devices wider than the available workspace width auto-fit visually:
 - **Smaller devices** (e.g., iPhone SE at 375 on a 1280px screen) render at scale **1×** — no scaling applied
 - **Larger devices** (e.g., Desktop 1280 on the same screen) render at a scale **<1** computed as `min(1, availableWidth / device.width)`, applied via uniform CSS `transform: scale()`
 - The iframe itself stays at the device's true width and height (so the embedded site sees the correct viewport); only the painted output is shrunk
-- The frame's title bar shows the scale factor as a **pill** (`0.96×`) only when scale < 1; the pill carries a tooltip explaining "Visually scaled to fit. The site is rendered at true device width."
-- Scaled frames also use a **dashed** outer border vs. solid for unscaled frames — at-a-glance signal that you're viewing a shrunk render
 - Scaling is uniform and aspect-ratio preserving; no distortion
 - iframe internal scrolling and the workspace's outer scroll are independent — no double scrollbars
-- Scale is auto-computed only; no user-configurable zoom in MVP (deferred to Phase 2)
+
+### Manual zoom (Phase 2C)
+Each frame's title bar has a compact zoom-controls group on the right of the existing Open / Reload buttons:
+
+```
+[−]  [N% / N.NN×  pill]  [+]
+```
+
+- `−` and `+` step the zoom by 10% (clamped to `[25%, 200%]`); disabled at the bound with an explanatory tooltip
+- The pill is the canonical scale display **and** the popover trigger; clicking opens a small menu anchored below it
+- Popover content: presets `50% / 75% / 100% / 150% / 200%` plus a `Fit` option that returns the frame to auto-fit (`userZoom = null`)
+- The popover's currently active row (matching preset, or `Fit` for auto) is highlighted
+
+**Pill state matrix** — distinct visual treatment for each scale source:
+
+| State | Pill |
+|---|---|
+| Auto-fit, exactly 1× | transparent / muted, label `100%` |
+| Auto-fit, scaled down | neutral fill, decimal label (e.g., `0.96×`) — same as Phase 1C |
+| Manual zoom (any value) | dark fill (neutral-900) + white text, percentage label (e.g., `75%`, `200%`) |
+
+Different label *format* (decimal vs. percentage) reinforces the auto-vs-manual distinction beyond colour. Frame outer border is **dashed** whenever `effectiveScale < 1` (auto or manual zoomed-out) and **solid** otherwise.
+
+**Keyboard shortcuts** — intercepted **only when the frame article has focus**:
+
+| Key | Action |
+|---|---|
+| `Ctrl/Cmd =` (or `+`) | Zoom in by 10% |
+| `Ctrl/Cmd -` | Zoom out by 10% |
+| `Ctrl/Cmd 0` | Reset to auto-fit |
+| `Esc` (with popover open) | Closes popover, focus returns to pill button |
+
+Click anywhere on the article (outside the iframe) brings the article into focus; a visible focus ring appears. Without article focus, the same Ctrl/Cmd shortcuts trigger the browser's native page zoom unchanged.
+
+**Persistence:** `userZoom` is per-frame React state and is **not** persisted in Phase 2C — no localStorage, no URL params. It survives URL submission and reloads but resets to auto when the device is toggled off then on. Share-link encoding is deferred to Phase 2D.
 
 ## Empty / loading / error states (polish)
 - **Empty state** (no URL submitted): centered headline + supporting copy + an inline `https://example.com` code chip the user can read. The example chip in the URL input area is the actual interactive shortcut.

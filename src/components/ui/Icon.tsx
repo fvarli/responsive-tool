@@ -9,7 +9,8 @@ export type IconName =
   | "check"
   | "arrow-right"
   | "chevron-down"
-  | "plus";
+  | "plus"
+  | "minus";
 
 type IconProps = Omit<SVGProps<SVGSVGElement>, "name"> & {
   name: IconName;
@@ -62,6 +63,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M5 12h14" />
     </>
   ),
+  minus: <path d="M5 12h14" />,
 };
 
 export function Icon({ name, size = 16, ...rest }: IconProps) {
