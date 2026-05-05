@@ -12,6 +12,7 @@ Use it like a smoke test: tick each item against `npm run dev` (default `http://
 - [ ] `localhost`, `localhost:3000`, `http://localhost` → localhost rejection
 - [ ] `127.0.0.1`, `0.0.0.0`, `::1` → loopback rejection
 - [ ] `192.168.1.1`, `10.0.0.1`, `172.20.0.1` → private-range rejection
+- [ ] `169.254.1.1`, `https://[fe80::1]` → link-local rejection
 - [ ] `mysite.local` → `.local` rejection
 - [ ] `example.com` (no scheme) → auto-prepended to `https://example.com` and previewed
 - [ ] Pasted URL with leading/trailing whitespace or stray tabs → trimmed and previewed

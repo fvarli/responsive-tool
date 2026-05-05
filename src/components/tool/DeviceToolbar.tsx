@@ -46,7 +46,7 @@ export function DeviceToolbar({
         </span>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          {CATEGORY_ORDER.map((category, idx) => {
+          {CATEGORY_ORDER.map((category) => {
             const devices = grouped[category];
             if (devices.length === 0) return null;
             return (
@@ -54,7 +54,6 @@ export function DeviceToolbar({
                 key={category}
                 className="flex items-center gap-2 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-neutral-200 [&:not(:first-child)]:pl-4"
               >
-                {idx > 0 ? null : null}
                 <span className="text-[10px] font-medium uppercase tracking-wide text-neutral-400">
                   {CATEGORY_LABELS[category]}
                 </span>
@@ -100,6 +99,11 @@ export function DeviceToolbar({
           type="button"
           onClick={onReset}
           disabled={allDefault}
+          title={
+            allDefault
+              ? "All devices are already active"
+              : "Restore the default device set"
+          }
           className="ml-auto inline-flex h-8 items-center rounded-md border border-neutral-300 px-3 text-xs font-medium text-neutral-700 transition-colors hover:border-neutral-400 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Reset

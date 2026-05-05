@@ -80,6 +80,15 @@ export function validateUrl(input: string): ValidationResult {
     };
   }
 
+  // Link-local: IPv4 169.254.0.0/16 and IPv6 fe80::/10.
+  if (/^169\.254\./.test(hostname) || hostname.startsWith("fe80:")) {
+    return {
+      ok: false,
+      error:
+        "Link-local addresses can't be embedded. Deploy to a public URL first.",
+    };
+  }
+
   if (RFC1918_PATTERNS.some((re) => re.test(hostname))) {
     return {
       ok: false,

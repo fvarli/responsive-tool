@@ -51,6 +51,7 @@ A vertical stack:
 | bad scheme | Only http:// and https:// URLs can be previewed. |
 | localhost / loopback | Localhost and loopback addresses can't be embedded. Deploy to a public URL first. |
 | `.local` | .local domains can't be embedded. Deploy to a public URL first. |
+| link-local (IPv4 169.254/16, IPv6 fe80::/10) | Link-local addresses can't be embedded. Deploy to a public URL first. |
 | RFC1918 | Private network addresses can't be embedded. Deploy to a public URL first. |
 
 ## Device Toolbar
