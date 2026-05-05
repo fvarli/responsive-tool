@@ -146,17 +146,44 @@
 ## Phase 2 — QA Companion ✅
 
 ## Phase 3 — Screenshots / Reports
-**Goals:** turn the preview into an exportable artifact.
+**Goal:** turn the preview into an exportable artefact and unlock blocked-iframe site rendering. This is the **backend pivot**. See `docs/PHASE_3_ARCHITECTURE.md` for the full architecture: separate worker service running Playwright, Cloudflare R2 for temporary blob storage, async job model, server-side SSRF / abuse defence, and Phase 2D share-state as the capture-input shape.
+
+### Phase 3A — Architecture finalisation ✅
+**Goals:** lock the architecture; document for implementers; no code yet.
 **Deliverables:**
-- Backend service for headless screenshot capture
-- Per-device screenshot export (PNG)
-- Combined report export (PDF or single composite image)
-- Rate limiting on the capture endpoint
+- New `docs/PHASE_3_ARCHITECTURE.md` (canonical reference: comparison matrix, recommendation, API contract, sub-phase breakdown, abuse model, cost model, security risks, blocked-iframe upside, share-state-as-capture-input)
+- Pointers in `docs/ARCHITECTURE.md` (§1 future backend, §6 SSRF reuse, §9 known-limitation footnote)
+- This roadmap split (3A/3B/3C/3D)
+- README status updated to reflect the backend pivot scheduling
 
 **Acceptance criteria:**
-- A user can export all active frames as a single report
-- The capture endpoint is rate-limited and survives basic abuse
-- Exports match the in-app preview within reasonable tolerance
+- Approach B (separate worker + Playwright + R2) is documented as chosen with explicit reasons
+- A new contributor can read `docs/PHASE_3_ARCHITECTURE.md` and answer: why a separate worker not Vercel functions, what's the API contract, where do screenshots live and for how long, what stops abuse, how does Phase 2D share state become a capture request, what's deferred to 3B/3C/3D
+- No code changes, no new dependencies, no infra provisioning in 3A
+
+### Phase 3B — Minimal backend capture PoC (planned)
+**Goals (planned):** ship one button — **Capture this frame** on each `DeviceFrame`'s title bar. Single device per request; sync UX backed by async job; rate limits in place; SSRF guard server-side.
+**Deliverables (planned):**
+- Worker service: Dockerfile + Playwright + in-memory queue (concurrency 2), R2 upload
+- API gateway in the existing Next.js app: `POST /api/v1/captures` and `GET /api/v1/captures/:id` with per-IP / per-host rate limits and server-side `validateUrlForCurrentEnvironment` re-application
+- Frontend: small `Capture` icon in each `DeviceFrame` title bar
+- No reports yet, no composite, no PDF
+
+### Phase 3C — Queue + storage hardening + multi-frame (planned)
+**Goals (planned):** turn the per-frame PoC into "Capture all active" with proper async UX.
+**Deliverables (planned):**
+- Migrate to Redis (Upstash) + BullMQ
+- "Capture all" → one job per active frame; frontend renders progress per frame
+- R2 lifecycle rule (1 h auto-delete) confirmed
+- Origin allowlist + denylist; captcha decision (defer or implement)
+- Cancel button on in-flight jobs
+
+### Phase 3D — Report generation (planned)
+**Goals (planned):** ship the deliverable — **Generate report** button alongside Copy share link.
+**Deliverables (planned):**
+- Composite PNG generator using `sharp` (server-side stitch)
+- (Optional) PDF report via `pdf-lib`
+- Frontend "Generate report" button + share-link → report path
 
 ## Phase 4 — SaaS Features
 **Goals:** turn the tool into a product with accounts and persistence.

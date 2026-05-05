@@ -19,9 +19,7 @@ Paste a public URL, see it rendered simultaneously inside a set of device-sized 
 - shadcn/ui-compatible structure (no UI components installed yet)
 
 ## Status
-**Phase 2 — QA Companion complete.** Phase 2D ships shareable session links: a `Copy share link` button next to `Reset` builds a single `/app?s=<base64url>` URL that encodes the current URL, active devices, any guest custom devices needed, and per-frame manual zoom (as integer percent). Recipient hydration is one-shot client-only via `useEffect` (no `useSyncExternalStore` for this flow) and **never writes to recipient localStorage** — guest customs live in memory only and disappear if the recipient navigates to plain `/app`. URL validation runs through the existing pipeline, so a localhost URL shared to a hosted recipient is rejected with the usual `LOCAL_DEV.md` pointer. No compression, no new dependencies, 2 KB hard size cap. See `docs/ARCHITECTURE.md` §11 for the share-state contract, encoding format, and hydration flow; `docs/UX_SPEC.md` for the Copy button, guest chip rendering, and recipient hints; `docs/QA_CHECKLIST.md` for the new "Share links" smoke list.
-
-True screenshot / PDF / image export remains explicitly deferred to **Phase 3** (needs a backend + headless browser).
+**Phase 3A — backend architecture documented; Phase 3B (capture PoC) scheduled next.** Phase 2 closed the client-only QA companion (recent URLs + localhost dev-mode bypass + custom devices + manual zoom + share links). Phase 3 is the backend pivot: real screenshot capture, multi-device reports, and the only way to render sites the iframe MVP can't preview (X-Frame-Options / CSP frame-ancestors blocked). Phase 3A delivers documentation only — no code, no dependencies, no infra. The chosen architecture is a separate worker service running Playwright + Cloudflare R2 for temporary blob storage + async job model, with the API gateway in the existing Next.js app. See `docs/PHASE_3_ARCHITECTURE.md` for the canonical reference (comparison matrix, API contract, sub-phase breakdown 3A/3B/3C/3D, abuse model, cost model, security risks, share-state-as-capture-input). Phase 2 deliverables remain in `docs/ARCHITECTURE.md` §11 (share-state) and §10 (browser storage layer).
 
 ## Development
 
@@ -66,8 +64,9 @@ src/
     shareState.ts            # share-link encoding (?s=base64url JSON, v=1)
     urlValidation.ts         # public-URL validator (pre-normalize + auto-prepend + env-aware)
 docs/                    # product foundation (do not delete)
-  QA_CHECKLIST.md        # manual smoke test
-  LOCAL_DEV.md           # how to self-host for localhost previews
+  QA_CHECKLIST.md           # manual smoke test
+  LOCAL_DEV.md              # how to self-host for localhost previews
+  PHASE_3_ARCHITECTURE.md   # backend pivot reference (worker, R2, API contract, sub-phases)
 ```
 
 ## QA

@@ -11,14 +11,19 @@
 - **No backend in MVP** (see §1)
 
 ## 1. High-Level Architecture
-A single-page web app. All MVP functionality runs client-side in the browser. No backend in MVP; a thin API layer is reserved for post-MVP features (screenshots, share links, accounts).
+A single-page web app. All MVP functionality runs client-side in the browser. No backend in MVP; Phase 3 introduces a separate worker service for screenshot capture and report generation. The worker is documented in detail in `docs/PHASE_3_ARCHITECTURE.md` and remains out of scope for the iframe-based preview pipeline.
 
 ```
 [Browser SPA]
    ├── URL input + validation
    ├── Device preset registry
    ├── Preview workspace (N iframes, multi-column grid)
-   └── State (in-memory)
+   └── State (in-memory + localStorage + URL params)
+
+[Phase 3 — backend pivot, see docs/PHASE_3_ARCHITECTURE.md]
+   ├── API gateway routes (Next.js, no Playwright)
+   ├── Worker service (separate container, Playwright, R2 uploads)
+   └── Object storage (Cloudflare R2, signed URLs, 1 h TTL)
 ```
 
 ## 2. Frontend Modules
@@ -204,6 +209,7 @@ The decimal-vs-percent format is intentional: it reinforces the auto-vs-manual d
 - Accept only `http://` and `https://`
 - Reject `javascript:`, `data:`, `file:`, and other schemes
 - Reject `localhost`, `127.0.0.1`, RFC1918 private ranges, `*.local`, and link-local addresses
+- **Phase 3:** the worker re-applies `validateUrlForCurrentEnvironment` server-side before launching Playwright. Client-side validation is a UX hint; the server boundary is the real defence (SSRF mitigation). See `docs/PHASE_3_ARCHITECTURE.md` §8 and §14.
 
 ### CSP / X-Frame-Options limitations
 - Many sites set `X-Frame-Options: DENY|SAMEORIGIN` or `Content-Security-Policy: frame-ancestors`
@@ -255,7 +261,7 @@ When the error overlay does appear (network timeout / `onError`), it shows:
 6. No data leaves the browser
 
 ## 9. Known Limitations
-- **Cannot detect** sites that refuse iframe embedding (X-Frame-Options / CSP frame-ancestors); they appear as the browser's refusal page inside an otherwise "loaded" frame. The user mitigates via "Open in new tab" — see §7
+- **Cannot detect** sites that refuse iframe embedding (X-Frame-Options / CSP frame-ancestors); they appear as the browser's refusal page inside an otherwise "loaded" frame. The user mitigates via "Open in new tab" — see §7. **Phase 3 capture works for these sites** because Playwright loads pages directly (not in an iframe), so XFO and CSP frame-ancestors don't apply; see `docs/PHASE_3_ARCHITECTURE.md` §9.
 - Cannot preview behind-auth content
 - Cannot preview localhost / dev URLs from a hosted instance — those are only previewable when the tool is running locally (see §6 URL validation, `docs/LOCAL_DEV.md`)
 - Cannot run real device engines — frames are real-sized iframes inside the desktop browser, not actual mobile rendering
