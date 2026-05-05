@@ -29,6 +29,48 @@ Use it like a smoke test: tick each item against `npm run dev` (default `http://
 - [ ] `localhost:3000` → auto-prepended to `https://localhost:3000`; accepted by validation, but iframe likely fails because most dev servers serve `http`. **Tip:** type `http://localhost:3000` explicitly for dev-server previews.
 - [ ] `127.0.0.1`, `192.168.1.1`, `10.0.0.1`, `mysite.local`, `169.254.1.1` → all accepted by validation in local-dev mode (iframe behavior varies)
 
+## Custom devices
+
+### Add
+- [ ] `+ Custom` chip is visible at the end of the toolbar (after the desktop group, before Reset)
+- [ ] Clicking `+ Custom` opens the popover; the Name field receives focus
+- [ ] Save with all valid fields → popover closes, the new chip appears in its category group with the `Custom` badge, and the device is auto-activated (frame appears)
+- [ ] Counter increments by one (both N and M)
+- [ ] Save with empty name → "Name is required."
+- [ ] Save with 41-char name → "Name must be 40 characters or fewer."
+- [ ] Save with name matching a built-in (case-insensitive, e.g. `iphone se`) → "A device with that name already exists."
+- [ ] Save with name matching another custom → same uniqueness error
+- [ ] Save with width=50 → range error
+- [ ] Save with width=5000 → range error
+- [ ] Save with height=99 → range error
+- [ ] Save with width=1.5 (non-integer) → range error
+- [ ] Save with width=375, height=667 (matches iPhone SE dims) but unique name → accepted (duplicate dims are allowed)
+- [ ] Esc / Cancel button / click outside closes popover without saving
+
+### Cap
+- [ ] Add 20 customs → 21st add via the form shows the cap error at the top of the popover
+- [ ] At 20 customs the `+ Custom` chip itself becomes disabled with the tooltip "Maximum 20 custom devices reached"
+
+### Render
+- [ ] Custom chip shows: name + `Custom` badge + W×H + `×`
+- [ ] Built-in chips have no `Custom` badge and no `×`
+- [ ] Custom chips appear inside their category group, after the built-ins
+- [ ] Toggling a custom on/off behaves identically to a built-in (counter updates, last-active rule applies)
+
+### Delete (atomic transition)
+- [ ] Delete an inactive custom → chip disappears; M decrements; N unchanged; localStorage no longer contains it
+- [ ] Delete an active custom (alongside others) → chip disappears; that frame disappears; both N and M decrement
+- [ ] Delete the only-currently-active custom (all built-ins toggled off, only one custom active) → built-in defaults reactivate; counter shows "4 of M-1 active"
+- [ ] Delete a custom that isn't in `activeDeviceIds` → no spurious activation, no flicker
+- [ ] After every delete, page reload reflects the same merged list (persistence verified)
+
+### Reload behavior
+- [ ] Add three customs, reload page → all three present in the toolbar; built-ins are active, customs are inactive
+- [ ] Active state from before the reload is **not** preserved (per Phase 2B scope)
+
+### Cross-tab (known limitation)
+- [ ] Open two tabs at `/app`. In Tab A, add a custom. Tab B does not see it until Tab B reloads. Acceptable per ARCHITECTURE §10.
+
 ## Recent URLs dropdown
 - [ ] Chevron (▾) is visible at the right of the URL input
 - [ ] Clicking the chevron opens the dropdown; clicking again closes it

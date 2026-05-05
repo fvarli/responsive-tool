@@ -81,9 +81,25 @@ When the tool is running hosted (any other hostname), each of the four private-c
 - Selected chips are filled; deselected are outlined
 - A **counter** on the left reads `N of M active` and surfaces the "at least one device" rule on hover
 - Categories are visually separated by thin vertical dividers
-- A **Reset** button on the right restores all default devices in one click; disabled while all are already active
-- Clicking a chip toggles that device's frame in the preview grid; the last active chip cannot be disabled
-- A `+ Custom` chip opens a dimension entry (Phase 2)
+- A **Reset** button on the right restores all default built-in devices in one click; disabled while the active set is exactly the built-in defaults
+
+### Built-in vs custom chips
+- **Built-in chips** are simple toggle buttons (current behaviour). They have no `Custom` badge and no `×` delete affordance; they cannot be edited or deleted.
+- **Custom chips** are split into two regions inside one chip-shaped pill:
+  - Left region: toggle button (name + small `Custom` badge + dimensions)
+  - 1px vertical divider
+  - Right region: `×` button — `aria-label="Delete <name>"`, `title="Delete custom device"`, instant delete (no confirm)
+- Both built-in and custom chips obey the "at least one device must stay active" rule
+
+### `+ Custom` chip and popover
+- A dashed-border `+ Custom` chip sits at the end of the toolbar (after all category groups, before Reset)
+- Disabled with a tooltip when the user has 20 customs ("Maximum 20 custom devices reached")
+- Clicking it opens an inline popover (not a modal) anchored below the chip
+- Popover fields: name (required, 1–40 chars, unique among all devices), width (integer 100–4000), height (integer 100–4000), category (mobile / tablet / desktop)
+- Orientation is auto-derived from `height > width`
+- Inline per-field error messages; cap-reached error shown at the top of the panel
+- ARIA: panel is `role="dialog"` with `aria-labelledby`; first field auto-focused on open; `Esc` / Cancel / click-outside closes without saving
+- On successful save: popover closes; the new device appears in its category group **and is automatically toggled on** so the user sees an immediate frame
 
 ## Preview Grid
 The preview area is a **responsive multi-column preview layout**.

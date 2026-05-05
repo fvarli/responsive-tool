@@ -67,13 +67,39 @@ Every preset is an object with the following shape:
 
 ```ts
 type Device = {
-  id: string;            // stable kebab-case key, e.g. "iphone-14-pro"
+  id: string;            // builtins use stable kebab-case ("iphone-14-pro");
+                         // customs use "custom:<uuid>" prefix
+  name: string;          // display name (immutable for builtins)
   width: number;         // CSS pixels
   height: number;        // CSS pixels
   category: "mobile" | "tablet" | "desktop";
   orientation: "portrait" | "landscape";
+  source: "builtin" | "custom";
 };
 ```
+
+### Built-in devices
+- Defined in `src/lib/devices.ts` as the immutable `BUILTIN_DEVICES` array
+- Cannot be edited or deleted from the UI
+- `DEFAULT_ACTIVE_DEVICE_IDS` references built-in IDs only — opening `/app` always activates the four built-ins regardless of how many customs are saved
+
+### Custom devices (Phase 2B)
+- Defined by the user via the `+ Custom` chip in the toolbar; stored in `src/lib/customDevices.ts` (versioned localStorage key `responsive-tool:custom-devices:v1`, cap **20**)
+- Each custom carries `source: "custom"` and an ID prefixed `custom:` (UUID via `crypto.randomUUID()` with a `Date.now()+random` fallback)
+- Customs are merged with built-ins at read time (`[...BUILTIN_DEVICES, ...customDevices]`); the toolbar groups them by category alongside built-ins
+- Customs are visible in the toolbar but **inactive by default** — `activeDeviceIds` is not persisted in 2B; each session starts with the four built-ins active
+- Validation on save: name 1–40 chars and unique (case-insensitive, trimmed) across built-ins + customs; width/height integers in `[100, 4000]`; category in the enum; orientation auto-derived (`height > width ? "portrait" : "landscape"`); cap 20
+
+### Atomic delete contract
+When a custom device is deleted from the UI, all of the following must resolve in a single React render so the UI is never inconsistent:
+
+1. Remove from localStorage and the module store (`deleteCustomDevice` mutates the snapshot and `notify()`s listeners)
+2. Remove from the in-memory merged list (automatic — `useSyncExternalStore` re-snapshot)
+3. Remove from `activeDeviceIds`
+4. Counter is derived from `activeDeviceIds.size` and `allDevices.length`; updates on the same render
+5. If removing the deleted ID emptied `activeDeviceIds`, restore `DEFAULT_ACTIVE_DEVICE_IDS` so the workspace never shows zero frames
+
+The five steps live in a single `handleDeleteCustomDevice` in `ToolShell.tsx`; deleting a non-existent ID is idempotent at every step.
 
 ### Notes
 - `id` is the unique stable identifier used in app state and (later) URLs
@@ -81,7 +107,6 @@ type Device = {
 - `category` drives grouping in the toolbar and responsive layout decisions
 - `orientation` is explicit; rotated variants are separate `Device` entries (e.g., `ipad-portrait`, `ipad-landscape`)
 - Display label is derived (`"iPhone 14 Pro · 393 × 852"`) — not stored on the object
-- MVP ships a small curated list; user-defined presets are post-MVP (Phase 2)
 
 ## 4. Preview Workspace Model
 - Holds an ordered list of active `Device` ids
@@ -224,5 +249,9 @@ All persistent state (recent URLs in 2A, custom devices in 2B, etc.) lives in `l
 | Key | Owner | Shape |
 |---|---|---|
 | `responsive-tool:recent-urls:v1` | `src/lib/recentUrls.ts` | `{ version: 1, entries: { url: string, lastUsedAt: number }[] }` (cap 20) |
+| `responsive-tool:custom-devices:v1` | `src/lib/customDevices.ts` | `{ version: 1, devices: Device[] }` where each `Device` has `source: "custom"` and an ID prefixed `custom:` (cap 20) |
 
-Future phases (2B custom devices, 2D share-link guest devices) will add additional keys following the same conventions.
+Phase 2D (share-link guest devices) will add another key following the same conventions.
+
+### External store pattern (custom devices)
+Unlike `recentUrls.ts` which is read-on-demand from each consumer, `customDevices.ts` is a true external store: a module-level snapshot, a `Set<Listener>`, and a `notify()` call after every mutation. Consumers subscribe via `useSyncExternalStore(subscribeCustomDevices, getCustomDevicesSnapshot, getCustomDevicesServerSnapshot)`. This is necessary because customs are mutated from one place (the popover) and consumed in several (`ToolShell`, `DeviceToolbar`, `PreviewWorkspace`); the store guarantees all consumers re-render in lockstep when the snapshot changes.

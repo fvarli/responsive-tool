@@ -19,7 +19,7 @@ Paste a public URL, see it rendered simultaneously inside a set of device-sized 
 - shadcn/ui-compatible structure (no UI components installed yet)
 
 ## Status
-**Phase 2A — Recent URLs + localhost dev-mode bypass complete.** Builds on the polished Phase 1C MVP with persistent recent-URL memory (localStorage, 20 entries, combobox dropdown with full keyboard nav) and a scoped localhost relaxation: when Responsive Tool is running locally (`localhost`/`127.0.0.1`/`*.local`), the public-only URL gate steps aside so you can preview your own dev servers. Hosted instances still reject those URLs and point you at `docs/LOCAL_DEV.md`. See `docs/ROADMAP.md` for the phase plan, `docs/ARCHITECTURE.md` for the storage layer (§10), `docs/UX_SPEC.md` for the dropdown spec, and `docs/QA_CHECKLIST.md` for the manual smoke test.
+**Phase 2B — Custom device sizes complete.** Builds on Phase 2A with a user-managed custom device registry (localStorage, cap 20, name uniqueness, `100`–`4000` px bounds, instant delete with an atomic state-integrity contract). The `+ Custom` chip in the toolbar opens an inline form; saved customs render as split chips with a `Custom` badge and an `×` delete affordance. Built-ins remain immutable. `activeDeviceIds` is not persisted — each session starts with the four built-ins active. See `docs/ROADMAP.md` for the phase plan, `docs/ARCHITECTURE.md` §3 for the device model + atomic delete contract and §10 for the storage layer, and `docs/QA_CHECKLIST.md` for the manual smoke test.
 
 ## Development
 
@@ -49,13 +49,15 @@ src/
       ToolShell.tsx          # client island with state
       UrlInput.tsx           # combobox-pattern input + recent-URLs dropdown
       UrlHistoryDropdown.tsx
-      DeviceToolbar.tsx
+      DeviceToolbar.tsx      # built-in + custom chips, + Custom popover trigger
+      CustomDevicePopover.tsx
       PreviewWorkspace.tsx
       DeviceFrame.tsx        # title bar + scaled iframe
     ui/Icon.tsx              # inline-SVG icon registry
   lib/
     constants.ts             # SITE, ROUTES, sizing, EXAMPLE_URL, SITE_URL
-    devices.ts               # Device type + DEVICES registry
+    devices.ts               # Device type + BUILTIN_DEVICES registry
+    customDevices.ts         # external-store custom device registry (cap 20)
     recentUrls.ts            # localStorage-backed recent URLs (cap 20)
     urlValidation.ts         # public-URL validator (pre-normalize + auto-prepend + env-aware)
 docs/                    # product foundation (do not delete)

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { DEVICES } from "@/lib/devices";
+import type { Device } from "@/lib/devices";
 import { EXAMPLE_URL, WORKSPACE_PADDING_PX } from "@/lib/constants";
 import { DeviceFrame } from "./DeviceFrame";
 
 type PreviewWorkspaceProps = {
   url: string | null;
+  allDevices: readonly Device[];
   activeDeviceIds: ReadonlySet<string>;
   reloadNonce: number;
 };
@@ -19,6 +20,7 @@ const DOTTED_BG = {
 
 export function PreviewWorkspace({
   url,
+  allDevices,
   activeDeviceIds,
   reloadNonce,
 }: PreviewWorkspaceProps) {
@@ -36,7 +38,7 @@ export function PreviewWorkspace({
     return () => observer.disconnect();
   }, []);
 
-  const activeDevices = DEVICES.filter((d) => activeDeviceIds.has(d.id));
+  const activeDevices = allDevices.filter((d) => activeDeviceIds.has(d.id));
 
   return (
     <div

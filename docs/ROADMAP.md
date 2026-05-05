@@ -89,12 +89,22 @@
 - Localhost / private / `.local` URLs accepted in local-dev mode, rejected in hosted mode (with a one-line addendum pointing at `docs/LOCAL_DEV.md`)
 - No new dependencies, no architectural change to the device pipeline
 
-### Phase 2B — Custom device sizes (planned)
-**Goals:** let users add their own device presets alongside the four built-ins.
-**Deliverables (planned):**
-- CRUD popover anchored to a `+ Custom` chip in the toolbar
-- localStorage-backed registry merged with built-ins at read time
-- `Device.source: "builtin" | "custom"` discriminator; `Device` IDs prefixed `custom:` for customs
+### Phase 2B — Custom device sizes ✅
+**Goals:** let users add their own device presets alongside the four built-ins, with a state-integrity contract for delete.
+**Deliverables:**
+- `src/lib/devices.ts` — `Device.source: "builtin" \| "custom"` discriminator; `BUILTIN_DEVICES` rename; built-ins immutable
+- `src/lib/customDevices.ts` — versioned localStorage store (`responsive-tool:custom-devices:v1`), cap 20, `useSyncExternalStore`-backed external store with subscribe/notify, validation helper, ID prefix `custom:` via `crypto.randomUUID()`
+- `src/components/tool/CustomDevicePopover.tsx` — inline form with name / width / height / category, per-field validation, click-outside / Esc to close
+- `DeviceToolbar` — split-chip rendering for customs (toggle + `×` delete + `Custom` badge), `+ Custom` chip at the end (disabled at cap)
+- `ToolShell` — atomic delete handler: localStorage purge, snapshot notify, `activeDeviceIds` removal, fallback to built-in defaults if the active set empties
+- Auto-activate on add: a freshly saved custom is toggled on so the frame appears immediately
+- Reload behaviour: customs persist; `activeDeviceIds` is **not** persisted — each session starts with the four built-ins active
+
+**Acceptance criteria:**
+- `npm run lint` + `npm run build` pass clean
+- The five-step atomic delete contract is verified for every case in `docs/QA_CHECKLIST.md` "Custom devices > Delete"
+- Built-ins remain immutable
+- No new dependencies in `package.json`
 
 ### Phase 2C — Manual zoom controls (planned)
 **Goals:** let users override the auto-fit scale per-frame.

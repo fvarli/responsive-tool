@@ -1,5 +1,6 @@
 export type DeviceCategory = "mobile" | "tablet" | "desktop";
 export type Orientation = "portrait" | "landscape";
+export type DeviceSource = "builtin" | "custom";
 
 export type Device = {
   id: string;
@@ -8,9 +9,10 @@ export type Device = {
   height: number;
   category: DeviceCategory;
   orientation: Orientation;
+  source: DeviceSource;
 };
 
-export const DEVICES: readonly Device[] = [
+export const BUILTIN_DEVICES: readonly Device[] = [
   {
     id: "iphone-se",
     name: "iPhone SE",
@@ -18,6 +20,7 @@ export const DEVICES: readonly Device[] = [
     height: 667,
     category: "mobile",
     orientation: "portrait",
+    source: "builtin",
   },
   {
     id: "iphone-14-pro",
@@ -26,6 +29,7 @@ export const DEVICES: readonly Device[] = [
     height: 852,
     category: "mobile",
     orientation: "portrait",
+    source: "builtin",
   },
   {
     id: "ipad-portrait",
@@ -34,6 +38,7 @@ export const DEVICES: readonly Device[] = [
     height: 1180,
     category: "tablet",
     orientation: "portrait",
+    source: "builtin",
   },
   {
     id: "desktop-1280",
@@ -42,15 +47,19 @@ export const DEVICES: readonly Device[] = [
     height: 800,
     category: "desktop",
     orientation: "landscape",
+    source: "builtin",
   },
 ] as const;
 
-export const DEFAULT_ACTIVE_DEVICE_IDS: readonly string[] = DEVICES.map(
+export const DEFAULT_ACTIVE_DEVICE_IDS: readonly string[] = BUILTIN_DEVICES.map(
   (d) => d.id,
 );
 
-export function getDeviceById(id: string): Device | undefined {
-  return DEVICES.find((d) => d.id === id);
+export function getDeviceById(
+  id: string,
+  devices: readonly Device[],
+): Device | undefined {
+  return devices.find((d) => d.id === id);
 }
 
 export const CATEGORY_ORDER: readonly DeviceCategory[] = [
