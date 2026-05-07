@@ -173,15 +173,22 @@
 
 ### Phase 3C — Queue + storage hardening + multi-frame (split into 3C-1 + 3C-2)
 
-#### Phase 3C-1 — Backend queue hardening + batch wire contract (in progress)
+#### Phase 3C-1 — Backend queue hardening + batch wire contract ✅
 **Goals:** durable queue + batch API contract at the worker and gateway. Frontend stays unchanged in this slice — the existing single-frame button keeps working byte-for-byte via backwards-compat aliases on the new wire shape.
-**Deliverables (in progress):**
+**Deliverables:**
 - `CaptureQueue` interface in the worker; in-memory implementation preserved as a dev-mode fallback when `REDIS_URL` is unset.
 - BullMQ-on-Redis (Upstash) implementation behind the same interface; durable jobs and rate-limit windows that survive Vercel cold starts.
 - `CaptureRateLimiter` interface in the gateway with the same memory/Redis split; new `CAPTURE_BATCH_MAX_FRAMES` and `CAPTURE_FRAMES_PER_IP_HOUR` knobs.
 - Batch wire contract: `POST` returns `{ batchId, frames: [...] }` with a top-level `jobId` alias when `frames.length === 1`; `GET` returns aggregated `frames[]` plus a top-level `results` / `error` alias on legacy single-frame lookups; `DELETE` is best-effort batch cancel with R2 cleanup at the worker. Aggregate `succeeded_with_failures` status when at least one frame succeeds and at least one fails or is cancelled.
 - `docs/PHASE_3C_NOTES.md` (3C-1 contract diff, deploy-session checklist, PoC limitations).
 - No frontend code changes; `captureClient.ts`, `captureState.ts`, `DeviceFrame.tsx`, `ToolShell.tsx`, `DeviceToolbar.tsx`, `Icon.tsx`, `LOCAL_DEV.md`, `QA_CHECKLIST.md`, and `README.md` are all left for 3C-2.
+
+**Acceptance criteria (verified):**
+- `npm run lint` and `npm run build` pass clean from the repo root.
+- The existing single-frame Capture button keeps working byte-for-byte against the new wire (top-level `jobId` alias on POST + top-level `results` / `error` aliases on legacy GET).
+- Worker `node_modules` install remains a deploy-session responsibility, mirroring Phase 3B; `bullmq` + `ioredis` are declared in `worker/package.json` but not installed in this commit.
+
+The overall Phase 3C is **not** closed by this slice — 3C-2 (frontend orchestration) still owes the UI before the parent header is checked off.
 
 #### Phase 3C-2 — Frontend multi-frame orchestration (planned)
 **Goals (planned):** lift the capture state machine to `ToolShell`, ship the **Capture all active** toolbar affordance, and surface cancel / per-frame progress / still-running / `succeeded_with_failures` UI on top of the 3C-1 wire.
