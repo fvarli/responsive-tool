@@ -14,7 +14,7 @@ import { NextResponse } from "next/server";
 import { validateUrl } from "@shared/urlValidation.core";
 
 import { getGatewayEnv } from "@/lib/server/env";
-import { checkPostLimits, releaseInFlight } from "@/lib/server/rateLimit";
+import { getCaptureRateLimiter } from "@/lib/server/rateLimit";
 import { callWorker } from "@/lib/server/workerClient";
 
 export const runtime = "nodejs";
@@ -63,8 +63,9 @@ export async function POST(req: Request): Promise<Response> {
 
   const ip = clientIp(req);
   const targetHost = new URL(urlCheck.url).hostname;
+  const limiter = getCaptureRateLimiter();
 
-  const limit = checkPostLimits(ip, targetHost);
+  const limit = await limiter.checkPostLimits(ip, targetHost);
   if (!limit.allowed) {
     const headers = new Headers({ "Retry-After": String(limit.retryAfterSeconds) });
     return NextResponse.json(
@@ -96,7 +97,7 @@ export async function POST(req: Request): Promise<Response> {
   } catch (err) {
     return error(503, "worker_unreachable", err instanceof Error ? err.message : "Worker unreachable.");
   } finally {
-    releaseInFlight(ip);
+    await limiter.releaseInFlight(ip);
   }
 }
 

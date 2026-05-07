@@ -1,15 +1,19 @@
 // DELETE /v1/captures/:id — best-effort cancel. Returns 204 always when
 // authorised; the gateway proxies the same semantics. Wire-only for Phase
-// 3B (no UI affordance). Phase 3C may surface a Cancel button.
+// 3B (no UI affordance). Phase 3C-2 surfaces a Cancel button.
+//
+// Phase 3C-1 commit 1 swaps the direct jobs.ts import for the CaptureQueue
+// interface; behaviour is identical.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { verifyRequest } from "../auth";
+import type { CaptureQueue } from "../captureQueue";
 import type { WorkerEnv } from "../env";
-import { markCancelled } from "../jobs";
 
 export type RegisterDeleteDeps = {
   env: WorkerEnv;
+  captureQueue: CaptureQueue;
 };
 
 type Params = { id: string };
@@ -37,7 +41,7 @@ export function registerCapturesDelete(
         return reply.code(401).send({ error: auth.error });
       }
 
-      markCancelled(req.params.id);
+      deps.captureQueue.cancel(req.params.id);
       return reply.code(204).send();
     },
   );

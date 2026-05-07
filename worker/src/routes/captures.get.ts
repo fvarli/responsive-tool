@@ -1,13 +1,17 @@
 // GET /v1/captures/:id — returns the job record. 404 for unknown or purged.
+//
+// Phase 3C-1 commit 1 swaps the direct jobs.ts import for the CaptureQueue
+// interface. Response shape is unchanged from Phase 3B.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { verifyRequest } from "../auth";
+import type { CaptureQueue } from "../captureQueue";
 import type { WorkerEnv } from "../env";
-import { getJob } from "../jobs";
 
 export type RegisterGetDeps = {
   env: WorkerEnv;
+  captureQueue: CaptureQueue;
 };
 
 type Params = { id: string };
@@ -35,7 +39,7 @@ export function registerCapturesGet(
         return reply.code(401).send({ error: auth.error });
       }
 
-      const job = getJob(req.params.id);
+      const job = deps.captureQueue.getJob(req.params.id);
       if (!job) {
         return reply.code(404).send({
           error: { code: "not_found", message: "Job not found or expired." },

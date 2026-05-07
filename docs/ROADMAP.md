@@ -171,14 +171,27 @@
 - Phase 2D `buildShareState` reused as the capture request body (single-device set). `shareState.ts` unchanged. No reports yet, no composite, no PDF.
 - `docs/PHASE_3B_NOTES.md` documents the HMAC canonical string format, known PoC limitations, and the deploy-session checklist.
 
-### Phase 3C — Queue + storage hardening + multi-frame (planned)
-**Goals (planned):** turn the per-frame PoC into "Capture all active" with proper async UX.
+### Phase 3C — Queue + storage hardening + multi-frame (split into 3C-1 + 3C-2)
+
+#### Phase 3C-1 — Backend queue hardening + batch wire contract (in progress)
+**Goals:** durable queue + batch API contract at the worker and gateway. Frontend stays unchanged in this slice — the existing single-frame button keeps working byte-for-byte via backwards-compat aliases on the new wire shape.
+**Deliverables (in progress):**
+- `CaptureQueue` interface in the worker; in-memory implementation preserved as a dev-mode fallback when `REDIS_URL` is unset.
+- BullMQ-on-Redis (Upstash) implementation behind the same interface; durable jobs and rate-limit windows that survive Vercel cold starts.
+- `CaptureRateLimiter` interface in the gateway with the same memory/Redis split; new `CAPTURE_BATCH_MAX_FRAMES` and `CAPTURE_FRAMES_PER_IP_HOUR` knobs.
+- Batch wire contract: `POST` returns `{ batchId, frames: [...] }` with a top-level `jobId` alias when `frames.length === 1`; `GET` returns aggregated `frames[]` plus a top-level `results` / `error` alias on legacy single-frame lookups; `DELETE` is best-effort batch cancel with R2 cleanup at the worker. Aggregate `succeeded_with_failures` status when at least one frame succeeds and at least one fails or is cancelled.
+- `docs/PHASE_3C_NOTES.md` (3C-1 contract diff, deploy-session checklist, PoC limitations).
+- No frontend code changes; `captureClient.ts`, `captureState.ts`, `DeviceFrame.tsx`, `ToolShell.tsx`, `DeviceToolbar.tsx`, `Icon.tsx`, `LOCAL_DEV.md`, `QA_CHECKLIST.md`, and `README.md` are all left for 3C-2.
+
+#### Phase 3C-2 — Frontend multi-frame orchestration (planned)
+**Goals (planned):** lift the capture state machine to `ToolShell`, ship the **Capture all active** toolbar affordance, and surface cancel / per-frame progress / still-running / `succeeded_with_failures` UI on top of the 3C-1 wire.
 **Deliverables (planned):**
-- Migrate to Redis (Upstash) + BullMQ
-- "Capture all" → one job per active frame; frontend renders progress per frame
-- R2 lifecycle rule (1 h auto-delete) confirmed
-- Origin allowlist + denylist; captcha decision (defer or implement)
-- Cancel button on in-flight jobs
+- `useCaptureOrchestrator()` hook in `src/lib/captureOrchestrator.ts`; `Map<string, CaptureState>` lifted to `ToolShell`.
+- New `<CaptureAllButton />` slot in `DeviceToolbar` between Reset and Copy share link; cancel-all UI.
+- Inline still-running state when the 60 s polling budget hits with frames non-terminal.
+- New `cancelled` variant in `captureState.ts` (neutral pill, distinct from red `failed`).
+- `captureClient.ts` polling extension for aggregated batch payloads.
+- `stop` icon, QA checklist additions, `LOCAL_DEV.md` Redis-optional note, README status bump, and the overall 3C close-out in this roadmap.
 
 ### Phase 3D — Report generation (planned)
 **Goals (planned):** ship the deliverable — **Generate report** button alongside Copy share link.

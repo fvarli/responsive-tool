@@ -1,27 +1,22 @@
 // POST /v1/captures — validates auth + body, enqueues a capture job,
 // returns 202 with a jobId. The job runs asynchronously; clients poll the
 // GET endpoint until terminal.
+//
+// Phase 3C-1 commit 1 swaps the direct queue/jobs imports for the
+// CaptureQueue interface. Behaviour is identical to Phase 3B.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { verifyRequest } from "../auth";
-import { runCapture } from "../capture";
+import type { CaptureQueue } from "../captureQueue";
 import type { WorkerEnv } from "../env";
-import {
-  createJob,
-  markFailed,
-  markRunning,
-  markSucceeded,
-} from "../jobs";
-import type { EnqueueResult } from "../queue";
 import { createR2 } from "../r2";
 import { parseCaptureRequest } from "../shareStateValidator";
-import type { Job } from "../types";
 import { validateUrl } from "../urlValidationServer";
 
 export type RegisterPostDeps = {
   env: WorkerEnv;
-  enqueue: <T>(task: () => Promise<T>) => EnqueueResult<T>;
+  captureQueue: CaptureQueue;
 };
 
 export function registerCapturesPost(
@@ -80,47 +75,15 @@ export function registerCapturesPost(
         });
       }
 
-      const job: Job = createJob({
+      const result = deps.captureQueue.enqueueCapture({
         shareState: parsed.value.shareState,
         format: parsed.value.format,
       });
-
-      const enqueueResult = deps.enqueue(async () => {
-        markRunning(job.id);
-        const outcome = await runCapture({
-          jobId: job.id,
-          shareState: parsed.value.shareState,
-          format: parsed.value.format,
-          navTimeoutMs: deps.env.navTimeoutMs,
-          totalTimeoutMs: deps.env.totalTimeoutMs,
-          r2: r2State.client,
-        });
-        if (outcome.ok) {
-          markSucceeded(job.id, [outcome.result]);
-        } else {
-          markFailed(job.id, outcome.error);
-        }
-      });
-
-      if (!enqueueResult.ok) {
-        markFailed(job.id, {
-          code: "queue_full",
-          message: "Worker queue is at capacity.",
-        });
-        return reply.code(503).send({
-          error: {
-            code: "queue_full",
-            message: "Worker queue is at capacity. Try again shortly.",
-          },
-        });
+      if (!result.ok) {
+        return reply.code(503).send({ error: result.error });
       }
 
-      // Detach: enqueue returned a promise we deliberately do not await.
-      enqueueResult.result.catch(() => {
-        // Errors are already captured into the job record.
-      });
-
-      return reply.code(202).send({ jobId: job.id });
+      return reply.code(202).send({ jobId: result.job.id });
     },
   );
 }

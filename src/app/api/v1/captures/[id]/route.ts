@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 
 import { getGatewayEnv } from "@/lib/server/env";
-import { checkGetLimits } from "@/lib/server/rateLimit";
+import { getCaptureRateLimiter } from "@/lib/server/rateLimit";
 import { callWorker } from "@/lib/server/workerClient";
 
 export const runtime = "nodejs";
@@ -28,7 +28,7 @@ export async function GET(req: Request, ctx: RouteContext): Promise<Response> {
   }
 
   const ip = clientIp(req);
-  const limit = checkGetLimits(ip);
+  const limit = await getCaptureRateLimiter().checkGetLimits(ip);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: { code: limit.reason, message: "Rate limit exceeded." } },
