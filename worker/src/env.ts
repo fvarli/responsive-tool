@@ -2,6 +2,11 @@
 // clamping silently. R2 credentials are required in production but degrade
 // to a `503 r2_not_configured` response in non-production so a developer can
 // run the rest of the worker locally without provisioning storage.
+//
+// Phase 3C-1 commit 2 adds three new env knobs: REDIS_URL (when set, the
+// CaptureQueue swaps from in-memory to BullMQ-on-Redis), CAPTURE_BATCH_MAX_FRAMES
+// (hard cap on shareState.d.length), and WORKER_JOB_ATTEMPTS (BullMQ retry
+// count; default 1 = no retries — keep the PoC conservative).
 
 export type WorkerEnv = {
   port: number;
@@ -9,8 +14,11 @@ export type WorkerEnv = {
   sharedSecret: string;
   concurrency: number;
   maxQueue: number;
+  maxBatchFrames: number;
+  jobAttempts: number;
   navTimeoutMs: number;
   totalTimeoutMs: number;
+  redisUrl: string | null;
   r2: WorkerR2Env | null;
 };
 
@@ -84,6 +92,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): WorkerEnv {
       "WORKER_SHARED_SECRET is required and must be at least 16 characters.",
     );
   }
+  const redisUrlRaw = source.REDIS_URL;
+  const redisUrl =
+    redisUrlRaw && redisUrlRaw.length > 0 ? redisUrlRaw : null;
   return {
     port: parseInteger(source.PORT, 8080, 1, 65535, "PORT"),
     nodeEnv,
@@ -102,6 +113,20 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): WorkerEnv {
       256,
       "WORKER_MAX_QUEUE",
     ),
+    maxBatchFrames: parseInteger(
+      source.CAPTURE_BATCH_MAX_FRAMES,
+      8,
+      1,
+      32,
+      "CAPTURE_BATCH_MAX_FRAMES",
+    ),
+    jobAttempts: parseInteger(
+      source.WORKER_JOB_ATTEMPTS,
+      1,
+      1,
+      5,
+      "WORKER_JOB_ATTEMPTS",
+    ),
     navTimeoutMs: parseInteger(
       source.WORKER_NAV_TIMEOUT_MS,
       30_000,
@@ -116,6 +141,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): WorkerEnv {
       300_000,
       "WORKER_TOTAL_TIMEOUT_MS",
     ),
+    redisUrl,
     r2: parseR2(source, nodeEnv === "production"),
   };
 }

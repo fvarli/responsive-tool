@@ -1,9 +1,12 @@
-// DELETE /v1/captures/:id — best-effort cancel. Returns 204 always when
-// authorised; the gateway proxies the same semantics. Wire-only for Phase
-// 3B (no UI affordance). Phase 3C-2 surfaces a Cancel button.
+// DELETE /v1/captures/:id — best-effort batch cancel. Accepts a `batchId`
+// (new) or a child `jobId` (legacy single-frame DELETE path); both resolve
+// to the parent batch and cancel it. Always returns 204 when authorised.
 //
-// Phase 3C-1 commit 1 swaps the direct jobs.ts import for the CaptureQueue
-// interface; behaviour is identical.
+// Phase 3C-1 commit 2: queued frames are flipped to `cancelled` immediately
+// so the next GET reflects the new state; running frames may complete their
+// current screenshot. Already-uploaded PNGs get a best-effort `DeleteObject`
+// at the worker; the R2 1h lifecycle rule is the safety net for anything
+// missed. Documented honestly in PHASE_3C_NOTES.md.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
@@ -41,7 +44,7 @@ export function registerCapturesDelete(
         return reply.code(401).send({ error: auth.error });
       }
 
-      deps.captureQueue.cancel(req.params.id);
+      await deps.captureQueue.cancelBatchByAnyId(req.params.id);
       return reply.code(204).send();
     },
   );

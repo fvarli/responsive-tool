@@ -3,6 +3,7 @@
 // rewrites the signed URL onto a CDN domain after presigning.
 
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -16,6 +17,8 @@ export const SIGNED_URL_TTL_SECONDS = 60 * 60;
 export type R2Client = {
   upload(key: string, body: Buffer, contentType: string): Promise<void>;
   signUrl(key: string): Promise<string>;
+  /** Best-effort delete used by Phase 3C-1 batch cancel. Errors are swallowed by callers. */
+  deleteCapture(key: string): Promise<void>;
 };
 
 export type R2NotConfigured = { configured: false };
@@ -64,6 +67,14 @@ export function createR2(
         return original.toString();
       }
       return signed;
+    },
+    async deleteCapture(key): Promise<void> {
+      await s3.send(
+        new DeleteObjectCommand({
+          Bucket: env.bucket,
+          Key: key,
+        }),
+      );
     },
   };
 

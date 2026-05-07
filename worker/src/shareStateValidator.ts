@@ -24,12 +24,21 @@ export type CaptureRequestBody = {
 };
 
 export type CaptureRequestParseError = {
-  code: "invalid_body" | "invalid_share_state" | "invalid_format";
+  code:
+    | "invalid_body"
+    | "invalid_share_state"
+    | "invalid_format"
+    | "too_many_frames";
   message: string;
+};
+
+export type ParseCaptureRequestOptions = {
+  maxBatchFrames: number;
 };
 
 export function parseCaptureRequest(
   raw: unknown,
+  options: ParseCaptureRequestOptions,
 ): Result<CaptureRequestBody, CaptureRequestParseError> {
   if (typeof raw !== "object" || raw === null) {
     return {
@@ -46,6 +55,17 @@ export function parseCaptureRequest(
       error: {
         code: "invalid_share_state",
         message: shareStateResult.error,
+      },
+    };
+  }
+
+  const frameCount = shareStateResult.value.d?.length ?? 0;
+  if (frameCount > options.maxBatchFrames) {
+    return {
+      ok: false,
+      error: {
+        code: "too_many_frames",
+        message: `shareState.d contains ${frameCount} frames; max is ${options.maxBatchFrames}.`,
       },
     };
   }

@@ -1,6 +1,10 @@
-// Per-job capture logic. Phase 3B is single-device only: we read the first
-// id from shareState.d, look up its viewport (built-in or guest custom),
-// drive Playwright, upload PNG to R2, and return one JobResult.
+// Per-frame capture logic. Phase 3B was implicitly single-device (read
+// shareState.d[0]); Phase 3C-1 makes the deviceId explicit on the Job
+// record so a multi-frame batch can fan out one runCapture call per frame
+// without rewriting shareState slices in the queue. The viewport lookup
+// still consults built-in devices first and falls back to guest customs in
+// shareState.c so frames whose dimensions came in via Phase 2D share-state
+// keep working.
 
 import { newContext } from "./browser";
 import { findBuiltinDevice } from "./devices";
@@ -14,6 +18,7 @@ import type {
 
 export type CaptureInputs = {
   jobId: string;
+  deviceId: string;
   shareState: ShareState;
   format: CaptureFormat;
   navTimeoutMs: number;
@@ -40,32 +45,23 @@ export type CaptureOutcome =
 type Viewport = { id: string; width: number; height: number };
 
 function resolveViewport(
+  deviceId: string,
   shareState: ShareState,
 ): Viewport | { error: CaptureFailure } {
-  const ids = shareState.d ?? [];
-  const id = ids[0];
-  if (!id) {
-    return {
-      error: {
-        code: "no_device",
-        message: "shareState.d must contain at least one device id.",
-      },
-    };
-  }
-  const builtin = findBuiltinDevice(id);
+  const builtin = findBuiltinDevice(deviceId);
   if (builtin) {
-    return { id, width: builtin.width, height: builtin.height };
+    return { id: deviceId, width: builtin.width, height: builtin.height };
   }
   const guest = (shareState.c ?? []).find(
-    (tuple: GuestDeviceTuple) => tuple[0] === id,
+    (tuple: GuestDeviceTuple) => tuple[0] === deviceId,
   );
   if (guest) {
-    return { id, width: guest[2], height: guest[3] };
+    return { id: deviceId, width: guest[2], height: guest[3] };
   }
   return {
     error: {
       code: "unknown_device",
-      message: `Device id "${id}" is neither a built-in nor a guest custom in shareState.c.`,
+      message: `Device id "${deviceId}" is neither a built-in nor a guest custom in shareState.c.`,
     },
   };
 }
@@ -73,7 +69,8 @@ function resolveViewport(
 export async function runCapture(
   inputs: CaptureInputs,
 ): Promise<CaptureOutcome> {
-  const { jobId, shareState, navTimeoutMs, totalTimeoutMs, r2 } = inputs;
+  const { jobId, deviceId, shareState, navTimeoutMs, totalTimeoutMs, r2 } =
+    inputs;
 
   const url = shareState.u;
   if (!url) {
@@ -83,7 +80,7 @@ export async function runCapture(
     };
   }
 
-  const viewportOrError = resolveViewport(shareState);
+  const viewportOrError = resolveViewport(deviceId, shareState);
   if ("error" in viewportOrError) {
     return { ok: false, error: viewportOrError.error };
   }

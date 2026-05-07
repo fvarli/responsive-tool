@@ -44,17 +44,28 @@ export type JobError = {
   message: string;
 };
 
+// Phase 3C-1: every job belongs to a batch (a single-frame request enqueues
+// a 1-frame batch). batchId + deviceId are explicit on the record so the
+// frame iterator and the cancel path can act per-frame without re-reading
+// the shareState.
 export type Job = {
   id: string;
+  batchId: string;
+  deviceId: string;
   createdAt: string;
   startedAt?: string;
   finishedAt?: string;
   status: JobStatus;
   input: {
+    // Per-frame shareState — `d` is always [deviceId]; `u`, `c`, `z` come
+    // from the original parent request.
     shareState: ShareState;
     format: CaptureFormat;
   };
-  results?: JobResult[];
+  attemptsMade?: number;
+  result?: JobResult;
+  // For runtime parity with the legacy single-frame `results: JobResult[]`
+  // shape, the gateway compat path materialises `[result]` from `result`.
   error?: JobError;
 };
 

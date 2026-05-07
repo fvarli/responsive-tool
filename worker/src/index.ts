@@ -1,9 +1,10 @@
 // Entrypoint. Wires Fastify, registers routes, picks the capture queue
-// backend, and handles SIGTERM with a bounded graceful drain.
+// backend based on env (memory when REDIS_URL is unset, BullMQ-on-Redis
+// otherwise), and handles SIGTERM with a bounded graceful drain.
 //
-// The CaptureQueue interface (Phase 3C-1) hides the queue + job-store
-// implementation from the routes. Commit 1 only ships the in-memory backend
-// and behaves identically to Phase 3B.
+// Phase 3C-1 commit 2: the same CaptureQueue interface backs both
+// implementations, so route code is impl-agnostic and the in-memory dev
+// path stays observationally identical to Phase 3B.
 
 import Fastify from "fastify";
 
@@ -51,14 +52,29 @@ async function main(): Promise<void> {
     },
   );
 
+  // R2 client lifted to startup so the per-frame runCapture closure shares
+  // one instance across all jobs. Phase 3B re-created it per request; that
+  // wasted allocations and routed every request through the same env check.
+  const r2State = createR2(env.r2);
+
   const captureQueue: CaptureQueue = createCaptureQueue({
-    backend: "memory",
+    backend: env.redisUrl ? "redis" : "memory",
     concurrency: env.concurrency,
     maxQueue: env.maxQueue,
-    runCapture: makeRunCapture(env),
+    maxBatchFrames: env.maxBatchFrames,
+    jobAttempts: env.jobAttempts,
+    runCapture: makeRunCapture(env, r2State),
     logger: {
       info: (data, msg) => app.log.info(data, msg),
+      warn: (data, msg) => app.log.warn(data, msg),
     },
+    ...(env.redisUrl ? { redisUrl: env.redisUrl } : {}),
+    ...(r2State.configured
+      ? {
+          deleteFromR2: (key: string) =>
+            r2State.client.deleteCapture(key),
+        }
+      : {}),
   });
   captureQueue.start();
 
@@ -77,6 +93,8 @@ async function main(): Promise<void> {
       port: env.port,
       concurrency: env.concurrency,
       maxQueue: env.maxQueue,
+      maxBatchFrames: env.maxBatchFrames,
+      jobAttempts: env.jobAttempts,
       backend: captureQueue.stats().backend,
     },
     "worker listening",
@@ -118,11 +136,11 @@ async function main(): Promise<void> {
 
 function makeRunCapture(
   env: WorkerEnv,
+  r2State: ReturnType<typeof createR2>,
 ): (job: Job) => Promise<
   { ok: true; result: JobResult } | { ok: false; error: JobError }
 > {
   return async (job) => {
-    const r2State = createR2(env.r2);
     if (!r2State.configured) {
       // Defence in depth — the route already pre-flights this. If it slips
       // through (e.g. env mutated mid-run), fail the job cleanly rather than
@@ -137,6 +155,7 @@ function makeRunCapture(
     }
     return runCapture({
       jobId: job.id,
+      deviceId: job.deviceId,
       shareState: job.input.shareState,
       format: job.input.format,
       navTimeoutMs: env.navTimeoutMs,
