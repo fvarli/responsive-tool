@@ -161,13 +161,15 @@
 - A new contributor can read `docs/PHASE_3_ARCHITECTURE.md` and answer: why a separate worker not Vercel functions, what's the API contract, where do screenshots live and for how long, what stops abuse, how does Phase 2D share state become a capture request, what's deferred to 3B/3C/3D
 - No code changes, no new dependencies, no infra provisioning in 3A
 
-### Phase 3B — Minimal backend capture PoC (planned)
-**Goals (planned):** ship one button — **Capture this frame** on each `DeviceFrame`'s title bar. Single device per request; sync UX backed by async job; rate limits in place; SSRF guard server-side.
-**Deliverables (planned):**
-- Worker service: Dockerfile + Playwright + in-memory queue (concurrency 2), R2 upload
-- API gateway in the existing Next.js app: `POST /api/v1/captures` and `GET /api/v1/captures/:id` with per-IP / per-host rate limits and server-side `validateUrlForCurrentEnvironment` re-application
-- Frontend: small `Capture` icon in each `DeviceFrame` title bar
-- No reports yet, no composite, no PDF
+### Phase 3B — Minimal backend capture PoC (scaffolded)
+**Goals:** ship one button — **Capture this frame** on each `DeviceFrame`'s title bar. Single device per request; sync UX backed by async job; rate limits in place; SSRF guard server-side. *Code scaffolded; deploy / infra provisioning is a separate session.*
+**Deliverables:**
+- Worker service under `worker/` (Fastify + Playwright + R2 upload). Singleton Chromium browser launched lazily and reused across jobs; per-job context closed in `finally`; SIGTERM drains the queue up to 30 s before close. In-memory queue with env-driven concurrency (default 2) and capacity (default 20). In-memory job store with 1 h TTL sweeper. HMAC-signed gateway-to-worker auth.
+- Shared validation core at `shared/urlValidation.core.ts` so SSRF rejection lives in one place; the frontend re-exports it from `src/lib/urlValidation.ts` and the worker imports it via relative path. `BUILTIN_DEVICES` remains a bounded review-time duplicate per `docs/PHASE_3_ARCHITECTURE.md` §10.
+- API gateway in the existing Next.js app: `POST /api/v1/captures`, `GET /api/v1/captures/:id`, `DELETE /api/v1/captures/:id` with origin allowlist, per-IP and per-(IP, host) rate limit, in-flight cap, daily kill-switch, and server-side SSRF re-validation. **No Playwright in the gateway.** `NEXT_PUBLIC_CAPTURE_ENABLED` gates **both** the UI affordance and the API surface (routes return 404 when disabled).
+- Frontend: capture button on each `DeviceFrame` title bar, with the state machine type in `src/lib/captureState.ts` so it can be lifted to `ToolShell` orchestration later. Inline deterministic UI (no toasts): idle → submitting → queued/running → succeeded (becomes a Download CTA, dismiss with ✕) / failed (click to retry).
+- Phase 2D `buildShareState` reused as the capture request body (single-device set). `shareState.ts` unchanged. No reports yet, no composite, no PDF.
+- `docs/PHASE_3B_NOTES.md` documents the HMAC canonical string format, known PoC limitations, and the deploy-session checklist.
 
 ### Phase 3C — Queue + storage hardening + multi-frame (planned)
 **Goals (planned):** turn the per-frame PoC into "Capture all active" with proper async UX.

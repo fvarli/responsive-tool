@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The capture worker is a separate Node project with its own tsconfig
+    // and (eventually) its own lint setup; the frontend eslint should not
+    // try to enforce its rules here.
+    "worker/**",
   ]),
 ]);
 

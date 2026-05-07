@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Device } from "@/lib/devices";
 import {
   LOAD_TIMEOUT_MS,
@@ -10,6 +10,17 @@ import {
 } from "@/lib/constants";
 import { Icon } from "@/components/ui/Icon";
 import { ZoomControls } from "./ZoomControls";
+import { buildShareState } from "@/lib/shareState";
+import {
+  createCapture,
+  pollCapture,
+  type WorkerJobResponse,
+} from "@/lib/captureClient";
+import {
+  initialCaptureState,
+  isInFlight,
+  type CaptureState,
+} from "@/lib/captureState";
 
 type DeviceFrameProps = {
   device: Device;
@@ -23,6 +34,8 @@ type DeviceFrameProps = {
 type FrameState = "loading" | "loaded" | "error";
 
 const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups";
+
+const CAPTURE_ENABLED = process.env.NEXT_PUBLIC_CAPTURE_ENABLED === "true";
 
 function clampZoom(n: number): number {
   if (Number.isNaN(n)) return ZOOM_MIN;
@@ -42,19 +55,19 @@ export function DeviceFrame({
   const [userZoom, setUserZoom] = useState<number | null>(
     initialUserZoom !== undefined ? initialUserZoom : null,
   );
+  const [captureState, setCaptureState] = useState<CaptureState>(
+    initialCaptureState,
+  );
+  const captureAbortRef = useRef<AbortController | null>(null);
 
   const frameKey = `${reloadNonce}:${localNonce}:${url}`;
 
-  // Reset state during render when the frame key changes.
-  // (See https://react.dev/reference/react/useState#storing-information-from-previous-renders.)
   const [prevFrameKey, setPrevFrameKey] = useState(frameKey);
   if (prevFrameKey !== frameKey) {
     setPrevFrameKey(frameKey);
     setState("loading");
   }
 
-  // Each new attempt arms a 10s fallback. The functional update guards
-  // against late firings after the iframe already resolved.
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
       setState((prev) => (prev === "loading" ? "error" : prev));
@@ -62,11 +75,17 @@ export function DeviceFrame({
     return () => window.clearTimeout(timeoutId);
   }, [frameKey]);
 
+  // Cancel any in-flight capture if the component unmounts.
+  useEffect(() => {
+    return () => {
+      captureAbortRef.current?.abort();
+    };
+  }, []);
+
   const onLoad = () => setState("loaded");
   const onError = () => setState("error");
   const retry = () => setLocalNonce((n) => n + 1);
 
-  // Auto-fit scale; default 1 while availableWidth is unmeasured.
   const autoScale =
     availableWidth > 0 ? Math.min(1, availableWidth / device.width) : 1;
   const effectiveScale = userZoom ?? autoScale;
@@ -99,6 +118,77 @@ export function DeviceFrame({
       e.preventDefault();
       resetZoom();
     }
+  };
+
+  const startCapture = async () => {
+    captureAbortRef.current?.abort();
+    const abort = new AbortController();
+    captureAbortRef.current = abort;
+
+    setCaptureState({ kind: "submitting" });
+
+    const customs: Device[] = device.source === "custom" ? [device] : [];
+    const zoomMap = new Map<string, number | null>();
+    if (userZoom !== null) zoomMap.set(device.id, userZoom);
+    const shareState = buildShareState({
+      url,
+      activeDeviceIds: new Set([device.id]),
+      customDevices: customs,
+      zoomScalesByDeviceId: zoomMap,
+    });
+
+    const created = await createCapture(shareState, abort.signal);
+    if (abort.signal.aborted) return;
+    if (!created.ok) {
+      setCaptureState({
+        kind: "failed",
+        code: created.code,
+        message: created.message,
+      });
+      return;
+    }
+
+    setCaptureState({ kind: "queued", jobId: created.jobId });
+
+    const polled = await pollCapture(created.jobId, abort.signal, {
+      onStatus: (status: WorkerJobResponse["status"]) => {
+        if (status === "queued") {
+          setCaptureState({ kind: "queued", jobId: created.jobId });
+        } else if (status === "running") {
+          setCaptureState({ kind: "running", jobId: created.jobId });
+        }
+      },
+    });
+    if (abort.signal.aborted) return;
+    if (polled.ok && polled.kind === "succeeded") {
+      setCaptureState({
+        kind: "succeeded",
+        jobId: created.jobId,
+        result: polled.result,
+      });
+      return;
+    }
+    if (!polled.ok) {
+      if (polled.kind === "timeout") {
+        setCaptureState({
+          kind: "failed",
+          code: "timeout",
+          message: "Capture took too long. Try again.",
+        });
+      } else {
+        setCaptureState({
+          kind: "failed",
+          code: polled.code,
+          message: polled.message,
+        });
+      }
+    }
+  };
+
+  const dismissCapture = () => {
+    captureAbortRef.current?.abort();
+    captureAbortRef.current = null;
+    setCaptureState(initialCaptureState);
   };
 
   const frameDescId = `frame-desc-${device.id}`;
@@ -148,6 +238,14 @@ export function DeviceFrame({
           >
             <Icon name="reload" size={14} />
           </button>
+          {CAPTURE_ENABLED && (
+            <CaptureControl
+              device={device}
+              state={captureState}
+              onStart={startCapture}
+              onDismiss={dismissCapture}
+            />
+          )}
           <ZoomControls
             effectiveScale={effectiveScale}
             isManual={isManual}
@@ -196,6 +294,111 @@ export function DeviceFrame({
         {state === "error" && <ErrorOverlay url={url} onRetry={retry} />}
       </div>
     </article>
+  );
+}
+
+function CaptureControl({
+  device,
+  state,
+  onStart,
+  onDismiss,
+}: {
+  device: Device;
+  state: CaptureState;
+  onStart: () => void;
+  onDismiss: () => void;
+}) {
+  if (state.kind === "succeeded") {
+    const filename = `${device.id}.png`;
+    return (
+      <span className="inline-flex items-center gap-1">
+        <a
+          href={state.result.signedUrl}
+          download={filename}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Download ${device.name} capture`}
+          title="Download capture"
+          className="inline-flex h-7 items-center gap-1 rounded bg-neutral-900 px-2 text-[11px] font-medium text-white transition-colors hover:bg-neutral-800"
+        >
+          <Icon name="download" size={12} />
+          <span>Download</span>
+        </a>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss capture"
+          title="Dismiss"
+          className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900"
+        >
+          <Icon name="x" size={12} />
+        </button>
+      </span>
+    );
+  }
+
+  if (state.kind === "failed") {
+    return (
+      <button
+        type="button"
+        onClick={onStart}
+        aria-label={`Capture failed: ${state.message}. Click to retry.`}
+        title={`Capture failed: ${state.message}. Click to retry.`}
+        className="inline-flex h-7 w-7 items-center justify-center rounded text-red-600 transition-colors hover:bg-red-50"
+      >
+        <Icon name="alert" size={14} />
+      </button>
+    );
+  }
+
+  if (isInFlight(state)) {
+    const label =
+      state.kind === "submitting"
+        ? "Submitting..."
+        : state.kind === "queued"
+          ? "Queued..."
+          : "Capturing...";
+    return (
+      <button
+        type="button"
+        disabled
+        aria-label={label}
+        title={label}
+        className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500"
+      >
+        <Spinner />
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onStart}
+      aria-label={`Capture ${device.name}`}
+      title="Capture this frame"
+      className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900"
+    >
+      <Icon name="camera" size={14} />
+    </button>
+  );
+}
+
+function Spinner() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+      className="animate-spin"
+    >
+      <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+    </svg>
   );
 }
 
