@@ -29,7 +29,12 @@ function parseList(raw: string | undefined): readonly string[] {
 
 export function getGatewayEnv(): GatewayEnv {
   return {
-    captureEnabled: parseBool(process.env.NEXT_PUBLIC_CAPTURE_ENABLED, false),
+    // Strict equality with "true" — must match the UI gate in
+    // src/components/tool/DeviceFrame.tsx so the canonical "=true" value
+    // documented in docs/PHASE_3B_NOTES.md is the only way to open both the
+    // API surface and the UI affordance simultaneously. Permissive parsing
+    // here would silently open the API while leaving the button hidden.
+    captureEnabled: process.env.NEXT_PUBLIC_CAPTURE_ENABLED === "true",
     captureKillSwitch: parseBool(process.env.CAPTURE_KILL_SWITCH, false),
     workerApiUrl: process.env.WORKER_API_URL ?? null,
     workerSecret: process.env.WORKER_SECRET ?? null,
