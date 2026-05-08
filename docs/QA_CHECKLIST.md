@@ -227,6 +227,49 @@ Use it like a smoke test: tick each item against `npm run dev` (default `http://
 - [ ] At 768px: toolbar wraps further; chips become a horizontally scrollable group
 - [ ] At 375px: layout stacks; tool is functional for spot-checks (mobile is not the primary target)
 
+## Capture (Phase 3C, requires `NEXT_PUBLIC_CAPTURE_ENABLED=true` + worker)
+
+Feature-flag gating
+- [ ] With `NEXT_PUBLIC_CAPTURE_ENABLED` unset or false: per-frame camera icon is hidden; Capture-all button is hidden
+- [ ] With `NEXT_PUBLIC_CAPTURE_ENABLED=true` but the worker unreachable: per-frame click → red `alert` icon with retry; Capture-all click → frames flip to `failed` with a network/service error
+
+Per-frame capture (single-device batch)
+- [ ] Click camera on one frame: state goes idle → submitting → queued → running → succeeded with Download CTA
+- [ ] Network panel shows POST `/api/v1/captures` with `shareState.d.length === 1` and a 202 response containing `batchId` + `frames[0]`
+- [ ] Subsequent GETs hit `/api/v1/captures/<batchId>`, **not** `<jobId>`
+- [ ] Download CTA opens / saves the PNG; ✕ dismisses the frame back to idle
+
+Capture-all (multi-device batch)
+- [ ] With 2+ active devices and a valid URL, Capture-all shows `Capture all` enabled
+- [ ] Click Capture-all: every active frame flips to queued, then running, then succeeded concurrently
+- [ ] On full success: toolbar shows `Captured N of N · ✕`; per-frame Download CTAs all available
+- [ ] ✕ on the summary clears it; toolbar returns to idle Capture-all
+
+Stop (cancel-all)
+- [ ] During an in-flight batch, Capture-all button shows `Stop` (red, stop icon)
+- [ ] Click Stop within ~1–2 s: queued frames flip to neutral `Cancelled` pill; running frames may complete and show Download CTA, or terminal as cancelled
+- [ ] Final aggregate is `cancelled` (all queued, none ran) or `succeeded_with_failures` (some ran, some cancelled); toolbar reflects accordingly
+
+Still running + Check now
+- [ ] To exercise this, point at a slow target or temporarily reduce `CAPTURE_POLL_BUDGET_MS`. At the 60 s mark with non-terminal frames, those frames flip to neutral `Still running…` pill + `Check now` button
+- [ ] Click Check now on any non-terminal frame: polling resumes; eventually frames reach a terminal state
+- [ ] Multiple rapid Check-now clicks do not start multiple pollers (only one in-flight)
+
+succeeded_with_failures + Retry failed
+- [ ] In a 4-frame batch with at least one failure: aggregate becomes `succeeded_with_failures`; toolbar shows `Captured 3 of 4 · Retry failed · ✕`
+- [ ] Click Retry failed: only the failed devices re-enter the capture flow; succeeded frames keep their succeeded state and Download CTA
+- [ ] If retry succeeds: new summary `Captured 1 of 1 · ✕` covering only the retry batch; the prior succeeded frames are still downloadable
+
+Mutual exclusion
+- [ ] While a per-frame capture is in-flight: Capture-all shows disabled `Capture all` with title `Capture in progress on a frame`
+- [ ] While Capture-all is in-flight: every per-frame camera icon is disabled with title `Another capture is in progress`
+- [ ] At all times, exactly one capture session can be in-flight
+
+Cancelled and Still running pill accessibility
+- [ ] `Cancelled` pill is grey, not red; ✕ has `aria-label="Dismiss cancelled capture"`
+- [ ] `Still running…` pill is grey; `Check now` button has `aria-label="Check capture status now"`
+- [ ] No console warnings during state transitions
+
 ## Cross-browser
 - [ ] Chromium (latest) — all of the above
 - [ ] Firefox (latest) — all of the above; note any visual divergence (especially `backdrop-blur` and `radial-gradient` rendering)

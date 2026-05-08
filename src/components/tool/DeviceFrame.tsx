@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Device } from "@/lib/devices";
 import {
   LOAD_TIMEOUT_MS,
@@ -10,17 +10,7 @@ import {
 } from "@/lib/constants";
 import { Icon } from "@/components/ui/Icon";
 import { ZoomControls } from "./ZoomControls";
-import { buildShareState } from "@/lib/shareState";
-import {
-  createCapture,
-  pollCapture,
-  type WorkerJobResponse,
-} from "@/lib/captureClient";
-import {
-  initialCaptureState,
-  isInFlight,
-  type CaptureState,
-} from "@/lib/captureState";
+import { initialCaptureState, type CaptureState } from "@/lib/captureState";
 
 type DeviceFrameProps = {
   device: Device;
@@ -29,13 +19,17 @@ type DeviceFrameProps = {
   availableWidth: number;
   initialUserZoom?: number | null;
   onZoomChange?: (deviceId: string, scale: number | null) => void;
+  captureEnabled: boolean;
+  captureState: CaptureState;
+  isAnyCaptureInFlight: boolean;
+  onStartCapture: (device: Device) => void;
+  onDismissCapture: (deviceId: string) => void;
+  onCheckNow: () => void;
 };
 
 type FrameState = "loading" | "loaded" | "error";
 
 const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups";
-
-const CAPTURE_ENABLED = process.env.NEXT_PUBLIC_CAPTURE_ENABLED === "true";
 
 function clampZoom(n: number): number {
   if (Number.isNaN(n)) return ZOOM_MIN;
@@ -49,16 +43,18 @@ export function DeviceFrame({
   availableWidth,
   initialUserZoom,
   onZoomChange,
+  captureEnabled,
+  captureState,
+  isAnyCaptureInFlight,
+  onStartCapture,
+  onDismissCapture,
+  onCheckNow,
 }: DeviceFrameProps) {
   const [localNonce, setLocalNonce] = useState(0);
   const [state, setState] = useState<FrameState>("loading");
   const [userZoom, setUserZoom] = useState<number | null>(
     initialUserZoom !== undefined ? initialUserZoom : null,
   );
-  const [captureState, setCaptureState] = useState<CaptureState>(
-    initialCaptureState,
-  );
-  const captureAbortRef = useRef<AbortController | null>(null);
 
   const frameKey = `${reloadNonce}:${localNonce}:${url}`;
 
@@ -74,13 +70,6 @@ export function DeviceFrame({
     }, LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(timeoutId);
   }, [frameKey]);
-
-  // Cancel any in-flight capture if the component unmounts.
-  useEffect(() => {
-    return () => {
-      captureAbortRef.current?.abort();
-    };
-  }, []);
 
   const onLoad = () => setState("loaded");
   const onError = () => setState("error");
@@ -118,77 +107,6 @@ export function DeviceFrame({
       e.preventDefault();
       resetZoom();
     }
-  };
-
-  const startCapture = async () => {
-    captureAbortRef.current?.abort();
-    const abort = new AbortController();
-    captureAbortRef.current = abort;
-
-    setCaptureState({ kind: "submitting" });
-
-    const customs: Device[] = device.source === "custom" ? [device] : [];
-    const zoomMap = new Map<string, number | null>();
-    if (userZoom !== null) zoomMap.set(device.id, userZoom);
-    const shareState = buildShareState({
-      url,
-      activeDeviceIds: new Set([device.id]),
-      customDevices: customs,
-      zoomScalesByDeviceId: zoomMap,
-    });
-
-    const created = await createCapture(shareState, abort.signal);
-    if (abort.signal.aborted) return;
-    if (!created.ok) {
-      setCaptureState({
-        kind: "failed",
-        code: created.code,
-        message: created.message,
-      });
-      return;
-    }
-
-    setCaptureState({ kind: "queued", jobId: created.jobId });
-
-    const polled = await pollCapture(created.jobId, abort.signal, {
-      onStatus: (status: WorkerJobResponse["status"]) => {
-        if (status === "queued") {
-          setCaptureState({ kind: "queued", jobId: created.jobId });
-        } else if (status === "running") {
-          setCaptureState({ kind: "running", jobId: created.jobId });
-        }
-      },
-    });
-    if (abort.signal.aborted) return;
-    if (polled.ok && polled.kind === "succeeded") {
-      setCaptureState({
-        kind: "succeeded",
-        jobId: created.jobId,
-        result: polled.result,
-      });
-      return;
-    }
-    if (!polled.ok) {
-      if (polled.kind === "timeout") {
-        setCaptureState({
-          kind: "failed",
-          code: "timeout",
-          message: "Capture took too long. Try again.",
-        });
-      } else {
-        setCaptureState({
-          kind: "failed",
-          code: polled.code,
-          message: polled.message,
-        });
-      }
-    }
-  };
-
-  const dismissCapture = () => {
-    captureAbortRef.current?.abort();
-    captureAbortRef.current = null;
-    setCaptureState(initialCaptureState);
   };
 
   const frameDescId = `frame-desc-${device.id}`;
@@ -238,12 +156,14 @@ export function DeviceFrame({
           >
             <Icon name="reload" size={14} />
           </button>
-          {CAPTURE_ENABLED && (
+          {captureEnabled && (
             <CaptureControl
               device={device}
-              state={captureState}
-              onStart={startCapture}
-              onDismiss={dismissCapture}
+              state={captureState ?? initialCaptureState}
+              isAnyCaptureInFlight={isAnyCaptureInFlight}
+              onStart={() => onStartCapture(device)}
+              onDismiss={() => onDismissCapture(device.id)}
+              onCheckNow={onCheckNow}
             />
           )}
           <ZoomControls
@@ -300,13 +220,17 @@ export function DeviceFrame({
 function CaptureControl({
   device,
   state,
+  isAnyCaptureInFlight,
   onStart,
   onDismiss,
+  onCheckNow,
 }: {
   device: Device;
   state: CaptureState;
+  isAnyCaptureInFlight: boolean;
   onStart: () => void;
   onDismiss: () => void;
+  onCheckNow: () => void;
 }) {
   if (state.kind === "succeeded") {
     const filename = `${device.id}.png`;
@@ -342,22 +266,75 @@ function CaptureControl({
       <button
         type="button"
         onClick={onStart}
+        disabled={isAnyCaptureInFlight}
         aria-label={`Capture failed: ${state.message}. Click to retry.`}
-        title={`Capture failed: ${state.message}. Click to retry.`}
-        className="inline-flex h-7 w-7 items-center justify-center rounded text-red-600 transition-colors hover:bg-red-50"
+        title={
+          isAnyCaptureInFlight
+            ? "Another capture is in progress"
+            : `Capture failed: ${state.message}. Click to retry.`
+        }
+        className="inline-flex h-7 w-7 items-center justify-center rounded text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 disabled:hover:bg-transparent"
       >
         <Icon name="alert" size={14} />
       </button>
     );
   }
 
-  if (isInFlight(state)) {
+  if (state.kind === "cancelled") {
+    return (
+      <span className="inline-flex items-center gap-1">
+        <span
+          className="inline-flex h-7 items-center rounded bg-neutral-100 px-2 text-[11px] font-medium text-neutral-600"
+          title="Capture cancelled"
+        >
+          Cancelled
+        </span>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss cancelled capture"
+          title="Dismiss"
+          className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900"
+        >
+          <Icon name="x" size={12} />
+        </button>
+      </span>
+    );
+  }
+
+  if (state.kind === "still_running") {
+    return (
+      <span className="inline-flex items-center gap-1">
+        <span
+          className="inline-flex h-7 items-center rounded bg-neutral-100 px-2 text-[11px] font-medium text-neutral-600"
+          title="Worker is still processing this capture"
+        >
+          Still running…
+        </span>
+        <button
+          type="button"
+          onClick={onCheckNow}
+          aria-label="Check capture status now"
+          title="Check now"
+          className="inline-flex h-7 items-center rounded border border-neutral-300 bg-white px-2 text-[11px] font-medium text-neutral-700 transition-colors hover:border-neutral-400 hover:text-neutral-900"
+        >
+          Check now
+        </button>
+      </span>
+    );
+  }
+
+  if (
+    state.kind === "submitting" ||
+    state.kind === "queued" ||
+    state.kind === "running"
+  ) {
     const label =
       state.kind === "submitting"
-        ? "Submitting..."
+        ? "Submitting…"
         : state.kind === "queued"
-          ? "Queued..."
-          : "Capturing...";
+          ? "Queued…"
+          : "Capturing…";
     return (
       <button
         type="button"
@@ -371,13 +348,19 @@ function CaptureControl({
     );
   }
 
+  // idle
   return (
     <button
       type="button"
       onClick={onStart}
+      disabled={isAnyCaptureInFlight}
       aria-label={`Capture ${device.name}`}
-      title="Capture this frame"
-      className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900"
+      title={
+        isAnyCaptureInFlight
+          ? "Another capture is in progress"
+          : "Capture this frame"
+      }
+      className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-neutral-500"
     >
       <Icon name="camera" size={14} />
     </button>

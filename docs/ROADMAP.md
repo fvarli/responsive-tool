@@ -171,7 +171,7 @@
 - Phase 2D `buildShareState` reused as the capture request body (single-device set). `shareState.ts` unchanged. No reports yet, no composite, no PDF.
 - `docs/PHASE_3B_NOTES.md` documents the HMAC canonical string format, known PoC limitations, and the deploy-session checklist.
 
-### Phase 3C — Queue + storage hardening + multi-frame (split into 3C-1 + 3C-2)
+### Phase 3C — Queue + storage hardening + multi-frame ✅ (split into 3C-1 + 3C-2)
 
 #### Phase 3C-1 — Backend queue hardening + batch wire contract ✅
 **Goals:** durable queue + batch API contract at the worker and gateway. Frontend stays unchanged in this slice — the existing single-frame button keeps working byte-for-byte via backwards-compat aliases on the new wire shape.
@@ -190,15 +190,24 @@
 
 The overall Phase 3C is **not** closed by this slice — 3C-2 (frontend orchestration) still owes the UI before the parent header is checked off.
 
-#### Phase 3C-2 — Frontend multi-frame orchestration (planned)
-**Goals (planned):** lift the capture state machine to `ToolShell`, ship the **Capture all active** toolbar affordance, and surface cancel / per-frame progress / still-running / `succeeded_with_failures` UI on top of the 3C-1 wire.
-**Deliverables (planned):**
-- `useCaptureOrchestrator()` hook in `src/lib/captureOrchestrator.ts`; `Map<string, CaptureState>` lifted to `ToolShell`.
-- New `<CaptureAllButton />` slot in `DeviceToolbar` between Reset and Copy share link; cancel-all UI.
-- Inline still-running state when the 60 s polling budget hits with frames non-terminal.
-- New `cancelled` variant in `captureState.ts` (neutral pill, distinct from red `failed`).
-- `captureClient.ts` polling extension for aggregated batch payloads.
-- `stop` icon, QA checklist additions, `LOCAL_DEV.md` Redis-optional note, README status bump, and the overall 3C close-out in this roadmap.
+#### Phase 3C-2 — Frontend multi-frame orchestration ✅
+**Goals:** lift the capture state machine to `ToolShell`, ship the **Capture all** toolbar affordance, and surface cancel / per-frame progress / still-running / `succeeded_with_failures` UI on top of the 3C-1 wire.
+**Deliverables:**
+- `useCaptureOrchestrator()` hook in `src/lib/captureOrchestrator.ts`; per-frame `CaptureState` map lifted to `ToolShell` and shared between `DeviceFrame` (presenter) and the new `CaptureAllButton`.
+- `<CaptureAllButton />` rendered between Reset and Copy share link via a `captureSlot` prop on `DeviceToolbar`. Visual states: idle / Stop (red, stop icon) / disabled-during-per-frame / terminal summary (`Captured X of Y · Retry failed · ✕`).
+- Frontend unified on the batch wire: per-frame Capture submits a 1-frame batch and polls by `batchId`. Legacy single-frame `pollCapture` / `createCapture` removed from `captureClient.ts`; gateway compat aliases stay as a safety net for external callers.
+- `pollCaptureBatch` returns a `budget_elapsed` snapshot at the 60 s mark; the orchestrator flips non-terminal frames to a new `still_running` state with a neutral pill + **Check now** button that resumes polling for another budget.
+- New `cancelled` variant in `captureState.ts` — neutral grey pill with dismiss ✕, distinct from red `failed`.
+- Mutual exclusion: only one capture session at a time (per-frame button disables the batch button and vice-versa).
+- `Retry failed` resubmits a fresh batch containing only the failed `deviceId`s; succeeded frames keep their `succeeded` state across the retry.
+- `stop` icon added to the inline-SVG icon registry; capture entries added to `docs/QA_CHECKLIST.md`; `docs/LOCAL_DEV.md` gains a `Capture API (optional)` section noting `REDIS_URL` is optional locally; `docs/PHASE_3C_NOTES.md` appended with the 3C-2 frontend slice.
+
+**Acceptance criteria (verified):**
+- `npm run lint` and `npm run build` pass clean from the repo root.
+- Feature-flag gating: with `NEXT_PUBLIC_CAPTURE_ENABLED` unset, neither the per-frame camera icon nor the Capture-all button render; the orchestrator hook still mounts but its surface is unused.
+- Strict TS preserved (no `any`).
+
+This closes Phase 3C.
 
 ### Phase 3D — Report generation (planned)
 **Goals (planned):** ship the deliverable — **Generate report** button alongside Copy share link.

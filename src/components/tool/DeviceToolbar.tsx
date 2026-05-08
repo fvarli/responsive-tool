@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   CATEGORY_LABELS,
   CATEGORY_ORDER,
@@ -29,6 +29,7 @@ type DeviceToolbarProps = {
   onDeleteCustomDevice: (id: string) => void;
   canShare: boolean;
   onCopyShareLink: () => Promise<CopyShareLinkResult>;
+  captureSlot?: ReactNode;
 };
 
 export function DeviceToolbar({
@@ -41,6 +42,7 @@ export function DeviceToolbar({
   onDeleteCustomDevice,
   canShare,
   onCopyShareLink,
+  captureSlot,
 }: DeviceToolbarProps) {
   const [popoverOpen, setPopoverOpen] = useState(false);
 
@@ -152,6 +154,7 @@ export function DeviceToolbar({
           >
             Reset
           </button>
+          {captureSlot}
           <CopyShareLinkButton
             disabled={!canShare}
             onCopy={onCopyShareLink}

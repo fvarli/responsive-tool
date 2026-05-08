@@ -1,6 +1,7 @@
-// Capture state machine. Phase 3B owns this state per-frame inside
-// DeviceFrame, but the type lives in its own module so Phase 3C can lift
-// state up to ToolShell ("Capture all active") without rewriting the shape.
+// Capture state machine. Phase 3C-2 lifts ownership to ToolShell via
+// useCaptureOrchestrator. Every in-flight or terminal kind carries the
+// owning batchId so the orchestrator can attribute snapshots back to the
+// frame even after Stop / Retry-failed re-issues a fresh batch.
 
 export type CaptureSucceededResult = {
   signedUrl: string;
@@ -12,10 +13,23 @@ export type CaptureSucceededResult = {
 export type CaptureState =
   | { kind: "idle" }
   | { kind: "submitting" }
-  | { kind: "queued"; jobId: string }
-  | { kind: "running"; jobId: string }
-  | { kind: "succeeded"; jobId: string; result: CaptureSucceededResult }
-  | { kind: "failed"; code: string; message: string };
+  | { kind: "queued"; jobId: string; batchId: string }
+  | { kind: "running"; jobId: string; batchId: string }
+  | {
+      kind: "succeeded";
+      jobId: string;
+      batchId: string;
+      result: CaptureSucceededResult;
+    }
+  | {
+      kind: "failed";
+      code: string;
+      message: string;
+      jobId?: string;
+      batchId?: string;
+    }
+  | { kind: "cancelled"; jobId?: string; batchId: string }
+  | { kind: "still_running"; jobId: string; batchId: string };
 
 export const initialCaptureState: CaptureState = { kind: "idle" };
 
@@ -23,6 +37,7 @@ export function isInFlight(state: CaptureState): boolean {
   return (
     state.kind === "submitting" ||
     state.kind === "queued" ||
-    state.kind === "running"
+    state.kind === "running" ||
+    state.kind === "still_running"
   );
 }

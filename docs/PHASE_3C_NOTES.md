@@ -1,11 +1,12 @@
-# Phase 3C-1 — Backend queue hardening + batch wire contract
+# Phase 3C — Queue hardening + multi-frame capture
 
-This file is the canonical reference for the 3C-1 backend changes — the
-durable queue, the new wire contract, and the deploy-session checklist.
-The frontend orchestration (Capture all, cancel-all UI, per-frame progress,
-still-running UI, succeeded_with_failures rendering) is **not** in this
-slice; it belongs to 3C-2 and will append a "Frontend slice" section to
-this file when it lands.
+This file is the canonical reference for the Phase 3C backend and frontend
+changes. The original 3C-1 sections describe the durable queue, the batch
+wire contract, and the deploy-session checklist; the 3C-2 section appended
+at the bottom of this file documents the frontend orchestration (Capture
+all, Stop, per-frame progress, Still running, succeeded_with_failures).
+
+# Phase 3C-1 — Backend queue hardening + batch wire contract
 
 Architecture context: `docs/PHASE_3_ARCHITECTURE.md`. HMAC canonical-string
 format: `docs/PHASE_3B_NOTES.md` (unchanged in 3C-1).
@@ -283,3 +284,138 @@ over from Phase 3B; they reflect Playwright's Node-side type resolution
 gap and are not introduced by 3C-1. They will be addressed when the worker
 gets its own lint setup or when a future commit adds DOM types narrowly to
 those callbacks.
+
+# Phase 3C-2 — Frontend multi-frame orchestration
+
+This slice consumes the 3C-1 wire from the UI. Capture state is lifted out
+of `DeviceFrame` and owned by `useCaptureOrchestrator()` in
+`src/lib/captureOrchestrator.ts`, mounted once in `ToolShell`. The frontend
+is unified on the batch wire — even a per-frame Capture click submits a
+1-frame batch through `POST /api/v1/captures` and polls the parent
+`batchId`. The gateway's legacy single-frame compat aliases stay as a
+safety net for external callers but are not exercised by our own UI.
+
+## State boundary
+
+```
+ToolShell
+ ├─ useCaptureOrchestrator()
+ │   ├─ statesByDeviceId: ReadonlyMap<string, CaptureState>
+ │   ├─ activeBatchDeviceIds: readonly string[] | null
+ │   ├─ summary: CaptureSummary | null
+ │   ├─ isAnyInFlight: boolean
+ │   ├─ startBatch(devices)         // per-frame click and Capture-all
+ │   ├─ cancelAll()
+ │   ├─ retryFailed()
+ │   ├─ checkNow()
+ │   └─ dismissDevice / dismissSummary
+ │
+ ├─ DeviceToolbar → <CaptureAllButton />   // captureSlot prop
+ │   (idle | Stop | disabled-during-per-frame | terminal summary)
+ │
+ └─ PreviewWorkspace → DeviceFrame
+     (presenter for per-frame capture state)
+```
+
+`DeviceFrame` keeps owning iframe / load / zoom state. Only capture state
+is lifted; the `useState<CaptureState>` and `captureAbortRef` it owned in
+Phase 3B are gone.
+
+## CaptureState union (extended)
+
+```ts
+type CaptureState =
+  | { kind: "idle" }
+  | { kind: "submitting" }
+  | { kind: "queued"; jobId; batchId }
+  | { kind: "running"; jobId; batchId }
+  | { kind: "succeeded"; jobId; batchId; result }
+  | { kind: "failed"; code; message; jobId?; batchId? }
+  | { kind: "cancelled"; jobId?; batchId }       // NEW — neutral pill
+  | { kind: "still_running"; jobId; batchId };   // NEW — 60 s budget hit
+```
+
+`cancelled` and `still_running` both render as neutral grey pills (not
+red — `cancelled` is intentional, `still_running` is informational).
+`isInFlight` returns true for `still_running` so mutual exclusion holds
+while the frame is genuinely non-terminal at the worker.
+
+## Batch client (`src/lib/captureClient.ts`)
+
+The client is unified on three calls:
+
+- `createCaptureBatch(shareState, signal)` → `{ ok, batchId, frames: [...] } | { ok: false, ... }`. The top-level `jobId` compat alias from the gateway is ignored.
+- `pollCaptureBatch(batchId, signal, { onSnapshot })` → adaptive 1 s / 2 s polling, 60 s hard budget. Returns `{ ok: true, kind: "terminal", snapshot }` when the aggregate status is terminal (`succeeded | failed | cancelled | succeeded_with_failures`), `{ ok: true, kind: "budget_elapsed", snapshot }` at the 60 s mark with frames still non-terminal, or `{ ok: false, kind: "failed", code, message }` on a genuine error.
+- `cancelCaptureBatch(batchId)` → fire-and-forget DELETE. Always succeeds at the client level (gateway returns 204 unconditionally).
+
+The legacy single-frame `pollCapture` / `createCapture` are removed.
+
+## Mutual exclusion
+
+Only one capture session is in-flight at a time. The orchestrator's
+`startBatch` no-ops when `isAnyInFlight === true`, and the UI mirrors that
+gate:
+
+- Per-frame camera icon is disabled with title `Another capture is in progress` while a Capture-all batch is running.
+- Capture-all button shows disabled `Capture all` with title `Capture in progress on a frame` while a per-frame 1-frame batch is running.
+
+## Still-running + Check now
+
+When `pollCaptureBatch` returns `budget_elapsed`, the orchestrator flips
+non-terminal frames to `still_running` and pauses polling. The active
+batch stays non-null. The user clicks **Check now** on any non-terminal
+frame to call `checkNow()`, which resumes a fresh `pollCaptureBatch`
+against the same `batchId` for another budget. Multiple Check-now clicks
+collapse to a single in-flight poller (the orchestrator aborts the prior
+controller before starting the new one).
+
+## Cancel-all
+
+`cancelAll()` does three things:
+
+1. Optimistically flips queued / submitting / still_running frames to `cancelled`.
+2. Fires `cancelCaptureBatch(batchId)` (best-effort DELETE).
+3. Resumes polling so the worker's actual terminal states (running frames may complete or get cancelled) overwrite the optimistic guess.
+
+Per-frame cancel inside a batch is **not** in this slice — cancel is
+batch-level only, matching the 3C-1 contract.
+
+## succeeded_with_failures + Retry failed
+
+When the aggregate status is terminal, the orchestrator builds a
+`CaptureSummary` carrying the `originalDevices` from `startBatch`. The
+toolbar replaces the Capture-all button with `Captured X of Y`, plus a
+**Retry failed** CTA when `failedDeviceIds.length > 0`, plus a dismiss
+✕. Retry submits a fresh batch (new `batchId`) containing only the failed
+device records — succeeded frames keep their succeeded state across the
+retry.
+
+## PoC limitations (3C-2)
+
+- **No per-frame cancel inside a batch.** Same as 3C-1 — cancel is
+  batch-level. A user wanting to keep three frames and abort the fourth
+  has to wait or Stop everything.
+- **No automatic resume on still_running.** The orchestrator pauses
+  polling at the 60 s mark and waits for an explicit Check-now (or
+  cancelAll). This avoids surprise polling bills from a stuck worker.
+- **Signed URL revocation is still impossible.** Cancelling a batch after
+  a frame has already uploaded its PNG to R2 leaves the signed URL valid
+  until R2 actually deletes (subject to the 1 h lifecycle rule and R2
+  propagation).
+- **Retry failed only retries genuine `failed` frames.** `cancelled`
+  frames are not retried — Stop is the user's explicit "I don't want
+  these" signal. Re-running Capture-all picks them up again.
+- **Mutual exclusion is hard.** No dual-batch UI in this slice — even
+  experienced users cannot run two batches at once.
+- **No batch persistence across reload.** A page refresh during a batch
+  drops the orchestrator state; the worker keeps running and uploading,
+  but the user loses the per-frame UI.
+
+## Verification (frontend)
+
+```bash
+npm run lint
+npm run build
+```
+
+Both pass clean for 3C-2. Smoke the UI per `docs/QA_CHECKLIST.md` § Capture.

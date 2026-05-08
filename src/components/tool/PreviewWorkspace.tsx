@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Device } from "@/lib/devices";
 import { EXAMPLE_URL, WORKSPACE_PADDING_PX } from "@/lib/constants";
+import { initialCaptureState, type CaptureState } from "@/lib/captureState";
 import { DeviceFrame } from "./DeviceFrame";
 
 type PreviewWorkspaceProps = {
@@ -12,6 +13,12 @@ type PreviewWorkspaceProps = {
   reloadNonce: number;
   initialZoomScalesByDeviceId: ReadonlyMap<string, number>;
   onZoomChange: (deviceId: string, scale: number | null) => void;
+  captureEnabled: boolean;
+  captureStatesByDeviceId: ReadonlyMap<string, CaptureState>;
+  isAnyCaptureInFlight: boolean;
+  onStartCapture: (device: Device) => void;
+  onDismissCapture: (deviceId: string) => void;
+  onCheckNow: () => void;
 };
 
 const DOTTED_BG = {
@@ -27,6 +34,12 @@ export function PreviewWorkspace({
   reloadNonce,
   initialZoomScalesByDeviceId,
   onZoomChange,
+  captureEnabled,
+  captureStatesByDeviceId,
+  isAnyCaptureInFlight,
+  onStartCapture,
+  onDismissCapture,
+  onCheckNow,
 }: PreviewWorkspaceProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
@@ -62,6 +75,14 @@ export function PreviewWorkspace({
                 availableWidth={availableWidth}
                 initialUserZoom={initialZoomScalesByDeviceId.get(device.id)}
                 onZoomChange={onZoomChange}
+                captureEnabled={captureEnabled}
+                captureState={
+                  captureStatesByDeviceId.get(device.id) ?? initialCaptureState
+                }
+                isAnyCaptureInFlight={isAnyCaptureInFlight}
+                onStartCapture={onStartCapture}
+                onDismissCapture={onDismissCapture}
+                onCheckNow={onCheckNow}
               />
             ))}
           </div>

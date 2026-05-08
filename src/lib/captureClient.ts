@@ -1,7 +1,16 @@
-// Browser-side HTTP client for the capture API gateway. Adaptive polling:
-// 1 s for the first 10 s, then 2 s, hard 60 s budget. Aborts via the
-// caller's AbortSignal. Errors are returned as discriminated results, not
-// thrown — the caller drives a state machine.
+// Browser-side HTTP client for the capture API gateway.
+//
+// Phase 3C-2: this file is unified on the batch wire from Phase 3C-1.
+// Even a per-frame Capture click goes through createCaptureBatch with a
+// 1-frame shareState.d, and polling is always against the parent batchId.
+// The gateway's legacy single-frame compat aliases stay for external
+// callers but are no longer exercised by our own UI.
+//
+// Polling is adaptive: 1 s for the first 10 s, then 2 s, hard 60 s budget.
+// At budget elapse, returns a `budget_elapsed` snapshot so the orchestrator
+// can map non-terminal frames into the still_running state without losing
+// the worker's eventual result. The orchestrator may resume polling by
+// calling pollCaptureBatch again with the same batchId.
 
 import {
   CAPTURE_FAST_WINDOW_MS,
@@ -12,42 +21,68 @@ import {
 import type { ShareState } from "@/lib/shareState";
 import type { CaptureSucceededResult } from "@/lib/captureState";
 
-export type CreateCaptureSuccess = { ok: true; jobId: string };
-export type CreateCaptureFailure = {
+export type FramePerStatus =
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+export type AggregateStatus =
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "succeeded_with_failures";
+
+export type BatchFrameSnapshot = {
+  deviceId: string;
+  jobId: string;
+  status: FramePerStatus;
+  result: CaptureSucceededResult | null;
+  error: { code: string; message: string } | null;
+};
+
+export type BatchSnapshot = {
+  batchId: string;
+  status: AggregateStatus;
+  frames: BatchFrameSnapshot[];
+};
+
+export type CreateBatchSuccess = {
+  ok: true;
+  batchId: string;
+  frames: Array<{ deviceId: string; jobId: string }>;
+};
+export type CreateBatchFailure = {
   ok: false;
   status: number;
   code: string;
   message: string;
 };
-export type CreateCaptureResult = CreateCaptureSuccess | CreateCaptureFailure;
+export type CreateBatchResult = CreateBatchSuccess | CreateBatchFailure;
 
-export type WorkerJobResponse = {
-  id: string;
-  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
-  results: Array<{
-    deviceId: string;
-    width: number;
-    height: number;
-    signedUrl: string;
-    sizeBytes: number;
-  }> | null;
-  error: { code: string; message: string } | null;
+export type BatchPollHandlers = {
+  onSnapshot: (snap: BatchSnapshot) => void;
 };
 
-export type PollResult =
-  | {
-      ok: true;
-      kind: "succeeded";
-      result: CaptureSucceededResult;
-    }
-  | { ok: true; kind: "running" | "queued" }
-  | { ok: false; kind: "failed"; code: string; message: string }
-  | { ok: false; kind: "timeout" };
+export type BatchPollResult =
+  | { ok: true; kind: "terminal"; snapshot: BatchSnapshot }
+  | { ok: true; kind: "budget_elapsed"; snapshot: BatchSnapshot }
+  | { ok: false; kind: "failed"; code: string; message: string };
 
-export async function createCapture(
+const TERMINAL_AGGREGATE = new Set<AggregateStatus>([
+  "succeeded",
+  "failed",
+  "cancelled",
+  "succeeded_with_failures",
+]);
+
+export async function createCaptureBatch(
   shareState: ShareState,
   signal: AbortSignal,
-): Promise<CreateCaptureResult> {
+): Promise<CreateBatchResult> {
   let response: Response;
   try {
     response = await fetch("/api/v1/captures", {
@@ -65,12 +100,22 @@ export async function createCapture(
     };
   }
   const json = (await safeJson(response)) as
-    | { jobId?: unknown; error?: { code?: unknown; message?: unknown } }
+    | {
+        batchId?: unknown;
+        frames?: unknown;
+        error?: { code?: unknown; message?: unknown };
+      }
     | null;
-  if (response.status === 202 && json && typeof json.jobId === "string") {
-    return { ok: true, jobId: json.jobId };
+  if (response.status === 202 && json && typeof json.batchId === "string") {
+    const frames = parseCreateFrames(json.frames);
+    if (frames.length > 0) {
+      return { ok: true, batchId: json.batchId, frames };
+    }
   }
-  const code = json && typeof json.error?.code === "string" ? json.error.code : "request_failed";
+  const code =
+    json && typeof json.error?.code === "string"
+      ? json.error.code
+      : "request_failed";
   const message =
     json && typeof json.error?.message === "string"
       ? json.error.message
@@ -78,28 +123,34 @@ export async function createCapture(
   return { ok: false, status: response.status, code, message };
 }
 
-export type PollHandlers = {
-  onStatus: (status: "queued" | "running") => void;
-};
-
-export async function pollCapture(
-  jobId: string,
+export async function pollCaptureBatch(
+  batchId: string,
   signal: AbortSignal,
-  handlers: PollHandlers,
-): Promise<PollResult> {
+  handlers: BatchPollHandlers,
+): Promise<BatchPollResult> {
   const startedAt = Date.now();
+  let lastSnapshot: BatchSnapshot | null = null;
+
   while (true) {
     if (signal.aborted) {
-      return { ok: false, kind: "failed", code: "aborted", message: "Cancelled." };
+      return {
+        ok: false,
+        kind: "failed",
+        code: "aborted",
+        message: "Cancelled.",
+      };
     }
     const elapsed = Date.now() - startedAt;
     if (elapsed > CAPTURE_POLL_BUDGET_MS) {
-      return { ok: false, kind: "timeout" };
+      if (lastSnapshot) {
+        return { ok: true, kind: "budget_elapsed", snapshot: lastSnapshot };
+      }
+      return { ok: false, kind: "failed", code: "timeout", message: "Capture polling timed out." };
     }
 
     let response: Response;
     try {
-      response = await fetch(`/api/v1/captures/${encodeURIComponent(jobId)}`, {
+      response = await fetch(`/api/v1/captures/${encodeURIComponent(batchId)}`, {
         signal,
       });
     } catch (err) {
@@ -116,14 +167,17 @@ export async function pollCapture(
         ok: false,
         kind: "failed",
         code: "job_lost",
-        message: "Capture job is no longer available.",
+        message: "Capture batch is no longer available.",
       };
     }
     if (response.status !== 200) {
       const json = (await safeJson(response)) as
         | { error?: { code?: unknown; message?: unknown } }
         | null;
-      const code = json && typeof json.error?.code === "string" ? json.error.code : "poll_failed";
+      const code =
+        json && typeof json.error?.code === "string"
+          ? json.error.code
+          : "poll_failed";
       const message =
         json && typeof json.error?.message === "string"
           ? json.error.message
@@ -131,8 +185,8 @@ export async function pollCapture(
       return { ok: false, kind: "failed", code, message };
     }
 
-    const job = (await safeJson(response)) as WorkerJobResponse | null;
-    if (!job || typeof job.status !== "string") {
+    const snapshot = parseBatchSnapshot(await safeJson(response), batchId);
+    if (!snapshot) {
       return {
         ok: false,
         kind: "failed",
@@ -140,38 +194,12 @@ export async function pollCapture(
         message: "Worker returned an unexpected payload.",
       };
     }
+    lastSnapshot = snapshot;
+    handlers.onSnapshot(snapshot);
 
-    if (job.status === "succeeded") {
-      const first = job.results && job.results.length > 0 ? job.results[0] : null;
-      if (!first) {
-        return {
-          ok: false,
-          kind: "failed",
-          code: "no_result",
-          message: "Job succeeded with no result.",
-        };
-      }
-      return {
-        ok: true,
-        kind: "succeeded",
-        result: {
-          signedUrl: first.signedUrl,
-          width: first.width,
-          height: first.height,
-          sizeBytes: first.sizeBytes,
-        },
-      };
+    if (TERMINAL_AGGREGATE.has(snapshot.status)) {
+      return { ok: true, kind: "terminal", snapshot };
     }
-    if (job.status === "failed" || job.status === "cancelled") {
-      const e = job.error;
-      return {
-        ok: false,
-        kind: "failed",
-        code: e?.code ?? job.status,
-        message: e?.message ?? `Job ${job.status}.`,
-      };
-    }
-    handlers.onStatus(job.status);
 
     const wait =
       elapsed < CAPTURE_FAST_WINDOW_MS
@@ -179,6 +207,132 @@ export async function pollCapture(
         : CAPTURE_POLL_SLOW_MS;
     await sleep(wait, signal);
   }
+}
+
+export async function cancelCaptureBatch(batchId: string): Promise<void> {
+  try {
+    await fetch(`/api/v1/captures/${encodeURIComponent(batchId)}`, {
+      method: "DELETE",
+    });
+  } catch {
+    // Best-effort. The gateway itself returns 204 unconditionally.
+  }
+}
+
+function parseCreateFrames(
+  raw: unknown,
+): Array<{ deviceId: string; jobId: string }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ deviceId: string; jobId: string }> = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as { deviceId?: unknown; jobId?: unknown };
+    if (typeof e.deviceId !== "string" || typeof e.jobId !== "string") continue;
+    out.push({ deviceId: e.deviceId, jobId: e.jobId });
+  }
+  return out;
+}
+
+function parseBatchSnapshot(
+  raw: unknown,
+  fallbackBatchId: string,
+): BatchSnapshot | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as {
+    batchId?: unknown;
+    id?: unknown;
+    status?: unknown;
+    frames?: unknown;
+  };
+  const batchId =
+    typeof r.batchId === "string"
+      ? r.batchId
+      : typeof r.id === "string"
+        ? r.id
+        : fallbackBatchId;
+  const status = parseAggregateStatus(r.status);
+  if (!status) return null;
+  const frames = parseFrameSnapshots(r.frames);
+  if (frames.length === 0) return null;
+  return { batchId, status, frames };
+}
+
+function parseAggregateStatus(raw: unknown): AggregateStatus | null {
+  if (raw === "queued") return "queued";
+  if (raw === "running") return "running";
+  if (raw === "succeeded") return "succeeded";
+  if (raw === "failed") return "failed";
+  if (raw === "cancelled") return "cancelled";
+  if (raw === "succeeded_with_failures") return "succeeded_with_failures";
+  return null;
+}
+
+function parsePerStatus(raw: unknown): FramePerStatus | null {
+  if (raw === "queued") return "queued";
+  if (raw === "running") return "running";
+  if (raw === "succeeded") return "succeeded";
+  if (raw === "failed") return "failed";
+  if (raw === "cancelled") return "cancelled";
+  return null;
+}
+
+function parseFrameSnapshots(raw: unknown): BatchFrameSnapshot[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BatchFrameSnapshot[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as {
+      deviceId?: unknown;
+      jobId?: unknown;
+      status?: unknown;
+      result?: unknown;
+      error?: unknown;
+    };
+    if (typeof e.deviceId !== "string" || typeof e.jobId !== "string") continue;
+    const status = parsePerStatus(e.status);
+    if (!status) continue;
+    out.push({
+      deviceId: e.deviceId,
+      jobId: e.jobId,
+      status,
+      result: parseFrameResult(e.result),
+      error: parseFrameError(e.error),
+    });
+  }
+  return out;
+}
+
+function parseFrameResult(raw: unknown): CaptureSucceededResult | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as {
+    signedUrl?: unknown;
+    width?: unknown;
+    height?: unknown;
+    sizeBytes?: unknown;
+  };
+  if (
+    typeof r.signedUrl !== "string" ||
+    typeof r.width !== "number" ||
+    typeof r.height !== "number" ||
+    typeof r.sizeBytes !== "number"
+  ) {
+    return null;
+  }
+  return {
+    signedUrl: r.signedUrl,
+    width: r.width,
+    height: r.height,
+    sizeBytes: r.sizeBytes,
+  };
+}
+
+function parseFrameError(
+  raw: unknown,
+): { code: string; message: string } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { code?: unknown; message?: unknown };
+  if (typeof r.code !== "string" || typeof r.message !== "string") return null;
+  return { code: r.code, message: r.message };
 }
 
 async function safeJson(response: Response): Promise<unknown> {

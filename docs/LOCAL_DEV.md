@@ -42,3 +42,20 @@ In that case, run the tool over `localhost` directly (port-forward, `ssh -L`, et
 ## Privacy note on recent URLs
 
 Recent URLs are saved in your browser's `localStorage` only. They never leave your machine. The dropdown footer has a `Clear history` button that wipes them.
+
+## Capture API (optional)
+
+The Phase 3 capture API (per-frame screenshots and Capture-all) is gated behind the `NEXT_PUBLIC_CAPTURE_ENABLED` feature flag and is **not** required for normal preview / responsive-testing use of the tool. Without it set, the app runs preview-only and the camera / Capture-all affordances are hidden.
+
+To enable capture locally:
+
+1. Run the worker (a separate Fastify + Playwright service in `worker/`). See `worker/README.md` (deploy-session) for setup. The worker installs Playwright Chromium on first run.
+2. Set the gateway envs in `.env.local`:
+   - `NEXT_PUBLIC_CAPTURE_ENABLED=true`
+   - `WORKER_API_URL=http://localhost:8080` (or wherever the worker is listening)
+   - `WORKER_SHARED_SECRET=<same secret on both sides>`
+3. Restart `npm run dev`.
+
+`REDIS_URL` is **optional** for local dev. When unset, both the gateway rate limiter and the worker queue fall back to in-memory implementations behind the same interfaces — see `docs/PHASE_3C_NOTES.md` § "Local dev without Redis". You do not need a local Redis or Docker Compose to run a Capture-enabled local stack; jobs are durable across worker restarts only when Redis is configured.
+
+The worker writes screenshot PNGs to Cloudflare R2. Without R2 credentials the capture path will fail at upload time — local-only iteration without R2 is not currently supported.

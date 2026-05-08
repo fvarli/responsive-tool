@@ -24,10 +24,14 @@ import {
   shareUrlByteLength,
 } from "@/lib/shareState";
 import { validateUrlForCurrentEnvironment } from "@/lib/urlValidation";
+import { useCaptureOrchestrator } from "@/lib/captureOrchestrator";
+import { CaptureAllButton } from "./CaptureAllButton";
 import type { CopyShareLinkResult } from "./CopyShareLinkButton";
 import { DeviceToolbar } from "./DeviceToolbar";
 import { PreviewWorkspace } from "./PreviewWorkspace";
 import { UrlInput } from "./UrlInput";
+
+const CAPTURE_ENABLED = process.env.NEXT_PUBLIC_CAPTURE_ENABLED === "true";
 
 export function ToolShell() {
   const [draftUrl, setDraftUrl] = useState("");
@@ -251,6 +255,27 @@ export function ToolShell() {
     [],
   );
 
+  const orchestrator = useCaptureOrchestrator({
+    url: currentUrl,
+    zoomScalesByDeviceId,
+  });
+
+  const activeDevices = useMemo(
+    () => allDevices.filter((d) => activeDeviceIds.has(d.id)),
+    [allDevices, activeDeviceIds],
+  );
+
+  const handleStartCaptureAll = useCallback(() => {
+    orchestrator.startBatch(activeDevices);
+  }, [orchestrator, activeDevices]);
+
+  const handleStartSingleCapture = useCallback(
+    (device: Device) => {
+      orchestrator.startBatch([device]);
+    },
+    [orchestrator],
+  );
+
   const handleCopyShareLink =
     useCallback(async (): Promise<CopyShareLinkResult> => {
       if (typeof window === "undefined") {
@@ -303,6 +328,22 @@ export function ToolShell() {
           onDeleteCustomDevice={handleDeleteCustomDevice}
           canShare={currentUrl !== null}
           onCopyShareLink={handleCopyShareLink}
+          captureSlot={
+            CAPTURE_ENABLED ? (
+              <CaptureAllButton
+                canStart={orchestrator.canStart}
+                isAnyInFlight={orchestrator.isAnyInFlight}
+                hasActiveBatch={orchestrator.activeBatchDeviceIds !== null}
+                summary={orchestrator.summary}
+                activeDeviceCount={activeDevices.length}
+                hasUrl={currentUrl !== null}
+                onStart={handleStartCaptureAll}
+                onCancel={orchestrator.cancelAll}
+                onRetryFailed={orchestrator.retryFailed}
+                onDismissSummary={orchestrator.dismissSummary}
+              />
+            ) : undefined
+          }
         />
       </div>
       <PreviewWorkspace
@@ -312,6 +353,12 @@ export function ToolShell() {
         reloadNonce={reloadNonce}
         initialZoomScalesByDeviceId={initialZoomScalesByDeviceId}
         onZoomChange={handleZoomChange}
+        captureEnabled={CAPTURE_ENABLED}
+        captureStatesByDeviceId={orchestrator.statesByDeviceId}
+        isAnyCaptureInFlight={orchestrator.isAnyInFlight}
+        onStartCapture={handleStartSingleCapture}
+        onDismissCapture={orchestrator.dismissDevice}
+        onCheckNow={orchestrator.checkNow}
       />
     </main>
   );
